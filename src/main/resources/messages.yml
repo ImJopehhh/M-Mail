@@ -1,0 +1,51 @@
+# Pesan dan Format Antarmuka MMail (Java MiniMessage & Bedrock Legacy tanpa gradient)
+prefix: "<dark_gray>[<gradient:#f5af19:#e17055><b>MMail</b></gradient>]</dark_gray> "
+
+# ---- Notifikasi Sukses & Galat Chat ----
+messages:
+  no-permission: "<red>Kamu tidak memiliki izin: <white>{permission}</white></red>"
+  player-only: "<red>Perintah ini hanya dapat dijalankan oleh pemain di dalam game.</red>"
+  recipient-not-found: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Pemain <white>{target}</white> belum pernah terdaftar di server.</gray>"
+  cannot-send-self: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Kamu tidak dapat mengirim surat ke dirimu sendiri.</gray>"
+  invalid-input: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>{reason}</gray>"
+  cooldown-active: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Tunggu <white>{seconds} detik</white> sebelum mengirim surat lagi.</gray>"
+  hourly-item-quota: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Batas pengiriman item per jam (<white>{max}</white>) telah tercapai.</gray>"
+  recipient-mailbox-full: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Kotak masuk item <white>{target}</white> sedang penuh menunggu klaim.</gray>"
+  insufficient-funds: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Saldo tidak mencukupi. Biaya kirim: <gold>{cost}</gold></gray>"
+  item-rejected: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Item ditolak: <white>{reason}</white></gray>"
+  mail-sent-success: "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Surat ke <white>{target}</white> berhasil dikirim.</gray>"
+  mail-claimed-success: "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Berhasil mengklaim <white>{count}</white> lampiran item.</gray>"
+  mail-claim-aborted-full: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Inventory kamu penuh! Kosongkan minimal <white>{needed}</white> slot lalu coba klaim lagi.</gray>"
+  mail-acknowledged: "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Surat resmi staf telah dikonfirmasi.</gray>"
+  mail-deleted: "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Surat berhasil dihapus dari tampilanmu.</gray>"
+  mail-delete-locked-items: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Klaim seluruh lampiran item terlebih dahulu sebelum menghapus surat.</gray>"
+  mail-delete-locked-ack: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Konfirmasi pembacaan surat staf terlebih dahulu sebelum menghapus.</gray>"
+  broadcast-sent: "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Broadcast <white>{subject}</white> berhasil dikirim ke cakupan <white>{scope}</white>.</gray>"
+  reload-success: "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Konfigurasi dan pesan MMail berhasil dimuat ulang.</gray>"
+  db-error: "<color:#ffa502>»</color> <red>GAGAL:</red> <gray>Terjadi kesalahan penyimpanan data. Item dikembalikan secara aman.</gray>"
+  new-mail-chat-alert: "<color:#ffa502>»</color> <gold>Surat Baru:</gold> <white>{subject}</white> <gray>dari</gray> <yellow>{sender}</yellow> <click:run_command:'/mail'><hover:show_text:'<gray>Klik untuk membuka kotak masuk</gray>'><green><b>[Buka Kotak Masuk]</b></green></hover></click>"
+  join-reminder-chat: "<color:#ffa502>»</color> <gold>Pengingat Surat:</gold> <gray>Kamu memiliki <white>{unread}</white> belum dibaca dan <white>{unclaimed}</white> item menunggu.</gray> <click:run_command:'/mail'><hover:show_text:'<gray>Klik untuk membuka /mail</gray>'><green><b>[Buka /mail]</b></green></hover></click>"
+
+# ---- Toast Static Advancement & Dinamis ----
+toast:
+  player-title: "Surat Baru (/mail)"
+  player-desc: "Buka kotak masuk untuk membaca surat"
+  staff-title: "Surat Resmi Staf (/mail)"
+  staff-desc: "Segera baca dan konfirmasi surat resmi"
+  broadcast-title: "Kompensasi Server (/mail)"
+  broadcast-desc: "Cek kotak masuk untuk hadiah atau info"
+  reminder-title: "Ada Surat Belum Dibaca"
+  reminder-desc: "Ketik /mail untuk membuka kotak masuk"
+  actionbar-new-mail: "<gold>» Surat baru dari <white>{sender}</white> (<yellow>/mail</yellow>)</gold>"
+  actionbar-reminder: "<gold>» <white>{unread}</white> surat belum dibaca, <white>{unclaimed}</white> item menunggu (<yellow>/mail</yellow>)</gold>"
+
+# ---- Format Bedrock (Legacy section code tanpa gradient) ----
+bedrock:
+  inbox-title: "§8» §6§lMMAIL §8• §7Kotak Masuk§r"
+  sent-title: "§8» §6§lMMAIL §8• §7Riwayat Terkirim§r"
+  read-title: "§8» §6§lMMAIL §8• §7Baca Surat #{id}§r"
+  compose-title: "§8» §6§lMMAIL §8• §7Tulis Surat§r"
+  confirm-title: "§8» §6§lKONFIRMASI§r"
+  staff-title: "§8» §c§lMMAIL STAFF §8• §7Surat Resmi§r"
+  admin-title: "§8» §6§lMMAIL ADMIN §8• §7Panel Pusat§r"
+  help-title: "§8» §6§lMMAIL §8• §7Bantuan§r"

@@ -1,0 +1,26 @@
+# Environment & secrets
+.env
+*.env.local
+
+# Build output
+target/
+*.jar
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Internal documentation specs & local scripts
+SYSTEM_DESIGN.md
+UI_DESIGN.md
+CHAT_OUTPUT_AND_DIALOG_STANDARDS.md
+deploy.ps1

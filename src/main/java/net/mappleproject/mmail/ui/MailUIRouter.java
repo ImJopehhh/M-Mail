@@ -1,0 +1,448 @@
+package net.mappleproject.mmail.ui;
+
+import net.mappleproject.mmail.api.BroadcastRequest;
+import net.mappleproject.mmail.api.MailSendRequest;
+import net.mappleproject.mmail.config.ConfigManager;
+import net.mappleproject.mmail.config.MessageManager;
+import net.mappleproject.mmail.database.MailRepository;
+import net.mappleproject.mmail.integration.FloodgateHook;
+import net.mappleproject.mmail.model.DraftSession;
+import net.mappleproject.mmail.model.MailCategory;
+import net.mappleproject.mmail.model.MailFilter;
+import net.mappleproject.mmail.model.MailMessage;
+import net.mappleproject.mmail.security.TextSanitizer;
+import net.mappleproject.mmail.service.BroadcastService;
+import net.mappleproject.mmail.service.MailService;
+import net.mappleproject.mmail.service.NotificationService;
+import net.mappleproject.mmail.ui.bedrock.BedrockAdminForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockComposeForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockConfirmForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockHelpForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockInboxForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockReadForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockSentForm;
+import net.mappleproject.mmail.ui.bedrock.BedrockStaffForm;
+import net.mappleproject.mmail.ui.java.JavaAdminDialog;
+import net.mappleproject.mmail.ui.java.JavaComposeDialog;
+import net.mappleproject.mmail.ui.java.JavaConfirmDialog;
+import net.mappleproject.mmail.ui.java.JavaHelpDialog;
+import net.mappleproject.mmail.ui.java.JavaInboxDialog;
+import net.mappleproject.mmail.ui.java.JavaReadDialog;
+import net.mappleproject.mmail.ui.java.JavaSentDialog;
+import net.mappleproject.mmail.ui.java.JavaStaffDialog;
+import net.mappleproject.mmail.ui.picker.MultiItemPickerGui;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+public class MailUIRouter {
+
+    private final Plugin plugin;
+    private final ConfigManager config;
+    private final MessageManager messages;
+    private final MailRepository repo;
+    private final MailService mailService;
+    private final BroadcastService broadcastService;
+    private final NotificationService notifications;
+    private final FloodgateHook floodgate;
+    private final MultiItemPickerGui pickerGui;
+    private final Runnable reloadCallback;
+
+    private final JavaInboxDialog javaInbox;
+    private final JavaSentDialog javaSent;
+    private final JavaReadDialog javaRead;
+    private final JavaComposeDialog javaCompose;
+    private final JavaConfirmDialog javaConfirm;
+    private final JavaStaffDialog javaStaff;
+    private final JavaAdminDialog javaAdmin;
+    private final JavaHelpDialog javaHelp;
+
+    private final BedrockInboxForm bedrockInbox;
+    private final BedrockSentForm bedrockSent;
+    private final BedrockReadForm bedrockRead;
+    private final BedrockComposeForm bedrockCompose;
+    private final BedrockConfirmForm bedrockConfirm;
+    private final BedrockStaffForm bedrockStaff;
+    private final BedrockAdminForm bedrockAdmin;
+    private final BedrockHelpForm bedrockHelp;
+
+    public MailUIRouter(Plugin plugin, ConfigManager config, MessageManager messages,
+                        MailRepository repo, MailService mailService, BroadcastService broadcastService,
+                        NotificationService notifications, FloodgateHook floodgate,
+                        MultiItemPickerGui pickerGui, Runnable reloadCallback) {
+        this.plugin = plugin;
+        this.config = config;
+        this.messages = messages;
+        this.repo = repo;
+        this.mailService = mailService;
+        this.broadcastService = broadcastService;
+        this.notifications = notifications;
+        this.floodgate = floodgate;
+        this.pickerGui = pickerGui;
+        this.reloadCallback = reloadCallback;
+
+        this.javaInbox = new JavaInboxDialog(plugin, config);
+        this.javaSent = new JavaSentDialog(plugin, config);
+        this.javaRead = new JavaReadDialog(plugin, config);
+        this.javaCompose = new JavaComposeDialog(plugin, config, messages);
+        this.javaConfirm = new JavaConfirmDialog(plugin, config);
+        this.javaStaff = new JavaStaffDialog(plugin, config, messages);
+        this.javaAdmin = new JavaAdminDialog(plugin, config, messages);
+        this.javaHelp = new JavaHelpDialog(plugin, config);
+
+        this.bedrockInbox = new BedrockInboxForm(plugin, messages, floodgate);
+        this.bedrockSent = new BedrockSentForm(plugin, messages, floodgate);
+        this.bedrockRead = new BedrockReadForm(plugin, messages, floodgate);
+        this.bedrockCompose = new BedrockComposeForm(plugin, config, messages, floodgate);
+        this.bedrockConfirm = new BedrockConfirmForm(plugin, messages, floodgate);
+        this.bedrockStaff = new BedrockStaffForm(plugin, config, messages, floodgate);
+        this.bedrockAdmin = new BedrockAdminForm(plugin, config, messages, floodgate);
+        this.bedrockHelp = new BedrockHelpForm(plugin, config, messages, floodgate);
+    }
+
+    public boolean isBedrock(Player player) {
+        return floodgate.isBedrockPlayer(player.getUniqueId());
+    }
+
+    public void openInbox(Player player) {
+        openInbox(player, MailFilter.ALL, "", 0);
+    }
+
+    public void openInbox(Player player, MailFilter filter, String searchQuery, int page) {
+        int pageSize = config.getInboxPageSize();
+        int offset = Math.max(0, page) * pageSize;
+
+        var countsFuture = repo.fetchMailboxCounts(player.getUniqueId());
+        var listFuture = repo.fetchInboxPage(player.getUniqueId(), filter, searchQuery, offset, pageSize + 1);
+
+        countsFuture.thenCombine(listFuture, (counts, items) -> {
+            boolean hasNext = items.size() > pageSize;
+            List<MailMessage> pageItems = hasNext ? items.subList(0, pageSize) : items;
+            runOnMain(player, () -> {
+                if (isBedrock(player)) {
+                    bedrockInbox.show(player, this, counts, pageItems, filter, searchQuery, page, hasNext);
+                } else {
+                    javaInbox.show(player, this, counts, pageItems, filter, searchQuery, page, hasNext);
+                }
+            });
+            return null;
+        });
+    }
+
+    public void openSentBox(Player player, int page) {
+        int pageSize = config.getInboxPageSize();
+        int offset = Math.max(0, page) * pageSize;
+
+        repo.fetchSentPage(player.getUniqueId(), offset, pageSize + 1).thenAccept(items -> {
+            boolean hasNext = items.size() > pageSize;
+            List<MailMessage> pageItems = hasNext ? items.subList(0, pageSize) : items;
+            runOnMain(player, () -> {
+                if (isBedrock(player)) {
+                    bedrockSent.show(player, this, pageItems, page, hasNext);
+                } else {
+                    javaSent.show(player, this, pageItems, page, hasNext);
+                }
+            });
+        });
+    }
+
+    public void openRead(Player player, long mailId, boolean broadcast, MailFilter filter, String search, int page) {
+        repo.markRead(mailId, broadcast, player.getUniqueId())
+                .thenCompose(ignored -> repo.fetchMailById(mailId, broadcast, player.getUniqueId()))
+                .thenAccept(opt -> {
+                    mailService.refreshCountsAsync(player.getUniqueId());
+                    runOnMain(player, () -> {
+                        if (opt.isEmpty()) {
+                            messages.send(player, "invalid-input", Map.of("reason", "Surat tidak ditemukan atau sudah terhapus."));
+                            openInbox(player, filter, search, page);
+                            return;
+                        }
+                        if (isBedrock(player)) {
+                            bedrockRead.show(player, this, opt.get(), filter, search, page);
+                        } else {
+                            javaRead.show(player, this, opt.get(), filter, search, page);
+                        }
+                    });
+                });
+    }
+
+    public void openCompose(Player player, String prefilledRecipient) {
+        DraftSession draft = new DraftSession(DraftSession.Mode.PLAYER_COMPOSE);
+        if (prefilledRecipient != null && !prefilledRecipient.isBlank()) {
+            draft.setRecipient(prefilledRecipient);
+        }
+        if (isBedrock(player)) {
+            bedrockCompose.show(player, this, draft);
+        } else {
+            javaCompose.show(player, this, draft);
+        }
+    }
+
+    public void openStaffPanel(Player player) {
+        DraftSession draft = new DraftSession(DraftSession.Mode.STAFF_SEND);
+        if (isBedrock(player)) {
+            bedrockStaff.show(player, this, draft);
+        } else {
+            javaStaff.show(player, this, draft);
+        }
+    }
+
+    public void openAdminPortal(Player player) {
+        repo.fetchServerStats().thenAccept(stats -> runOnMain(player, () -> {
+            String toastName = notifications.getToastBackend() != null ? notifications.getToastBackend().name() : "none";
+            if (isBedrock(player)) {
+                bedrockAdmin.showPortal(player, this, stats, toastName);
+            } else {
+                javaAdmin.showPortal(player, this, stats, toastName);
+            }
+        }));
+    }
+
+    public void openHelp(Player player) {
+        if (isBedrock(player)) {
+            bedrockHelp.show(player, this);
+        } else {
+            javaHelp.show(player, this);
+        }
+    }
+
+    public void openMultiItemPicker(Player player, DraftSession draft, int maxSlots,
+                                    Consumer<DraftSession> onComplete, Consumer<DraftSession> onCancel) {
+        if (!isBedrock(player)) {
+            player.closeDialog();
+        }
+        boolean bypassLim = player.hasPermission("mmail.send.item.bypass.limit") || player.hasPermission("mmail.admin") || player.hasPermission("mmail.staff");
+        boolean bypassBl = player.hasPermission("mmail.send.item.bypass.blacklist") || player.hasPermission("mmail.admin") || player.hasPermission("mmail.staff");
+        pickerGui.open(player, draft, maxSlots, bypassLim, bypassBl, onComplete, onCancel);
+    }
+
+    public void claimAndRefresh(Player player, long mailId, boolean broadcast, MailFilter filter, String search, int page) {
+        mailService.claimAttachments(player, mailId, broadcast).thenAccept(outcome -> runOnMain(player, () -> {
+            switch (outcome.status()) {
+                case SUCCESS -> messages.send(player, "mail-claimed-success", Map.of("count", String.valueOf(outcome.itemCount())));
+                case ABORTED_INVENTORY_FULL -> messages.send(player, "mail-claim-aborted-full", Map.of("needed", String.valueOf(outcome.missingSlots())));
+                case ALREADY_CLAIMED_OR_EMPTY -> messages.send(player, "invalid-input", Map.of("reason", "Item sudah diklaim atau kosong."));
+                case IN_FLIGHT_LOCKED -> messages.send(player, "invalid-input", Map.of("reason", "Klaim sedang diproses, mohon tunggu sebentar."));
+                default -> messages.send(player, "db-error");
+            }
+            openRead(player, mailId, broadcast, filter, search, page);
+        }));
+    }
+
+    public void acknowledgeAndRefresh(Player player, long mailId, MailFilter filter, String search, int page) {
+        mailService.acknowledgeMail(player, mailId).thenAccept(ok -> runOnMain(player, () -> {
+            if (ok) {
+                messages.send(player, "mail-acknowledged");
+            }
+            openRead(player, mailId, false, filter, search, page);
+        }));
+    }
+
+    public void confirmDelete(Player player, MailMessage msg, MailFilter filter, String search, int page) {
+        String summary = "<color:#ffa502><b>» KONFIRMASI HAPUS SURAT «</b></color><newline>"
+                + "<gray>Apakah kamu yakin ingin menghapus surat <white><b>"
+                + TextSanitizer.escapeMiniMessage(msg.subject()) + "</b></white>?</gray>";
+
+        showConfirm(player, "Konfirmasi Hapus", summary, List.of(),
+                () -> mailService.deleteByRecipient(player, msg.id(), msg.broadcast()).thenAccept(ok -> runOnMain(player, () -> {
+                    if (ok) {
+                        messages.send(player, "mail-deleted");
+                        openInbox(player, filter, search, page);
+                    } else {
+                        messages.send(player, msg.hasUnclaimedItems() ? "mail-delete-locked-items" : "mail-delete-locked-ack");
+                        openRead(player, msg.id(), msg.broadcast(), filter, search, page);
+                    }
+                })),
+                () -> openRead(player, msg.id(), msg.broadcast(), filter, search, page)
+        );
+    }
+
+    public void markAllReadAndRefresh(Player player, MailFilter filter, String search, int page) {
+        repo.markAllNonAckRead(player.getUniqueId()).thenAccept(count -> {
+            mailService.refreshCountsAsync(player.getUniqueId());
+            runOnMain(player, () -> openInbox(player, filter, search, page));
+        });
+    }
+
+    public void hideSentMailAndRefresh(Player player, long mailId, int page) {
+        repo.softDeleteBySender(mailId, player.getUniqueId()).thenAccept(ok -> runOnMain(player, () -> {
+            if (ok) {
+                messages.send(player, "mail-deleted");
+            }
+            openSentBox(player, page);
+        }));
+    }
+
+    public void confirmAndSendPlayerDraft(Player player, DraftSession draft) {
+        if (draft.getItems().isEmpty()) {
+            executePlayerDraft(player, draft);
+            return;
+        }
+        String summary = "<color:#ffa502><b>» KONFIRMASI PENGIRIMAN «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>Penerima:</gray> <white><b>" + TextSanitizer.escapeMiniMessage(draft.getRecipient()) + "</b></white><newline>"
+                + "<color:#ffa502>»</color> <gray>Subjek:</gray> <white>" + TextSanitizer.escapeMiniMessage(draft.getSubject()) + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Jumlah Item:</gray> <gold><b>" + draft.getItems().size() + " item</b></gold><newline><newline>"
+                + "<gray>Periksa item yang dilampirkan di bawah ini sebelum mengirim:</gray>";
+
+        showConfirm(player, "Konfirmasi Kirim", summary, draft.getItems(),
+                () -> executePlayerDraft(player, draft),
+                () -> {
+                    if (isBedrock(player)) {
+                        bedrockCompose.show(player, this, draft);
+                    } else {
+                        javaCompose.show(player, this, draft);
+                    }
+                });
+    }
+
+    private void executePlayerDraft(Player player, DraftSession draft) {
+        MailSendRequest req = MailSendRequest.builder()
+                .sender(player.getUniqueId(), player.getName())
+                .recipientName(draft.getRecipient())
+                .category(MailCategory.PLAYER)
+                .subject(draft.getSubject())
+                .body(draft.getBody())
+                .items(draft.getItems())
+                .bypassLimits(player.hasPermission("mmail.send.item.bypass.limit"))
+                .bypassBlacklist(player.hasPermission("mmail.send.item.bypass.blacklist"))
+                .bypassCooldown(player.hasPermission("mmail.send.item.bypass.cooldown"))
+                .bypassCost(player.hasPermission("mmail.send.item.bypass.cost"))
+                .allowFormatting(player.hasPermission("mmail.send.formatting"))
+                .build();
+
+        mailService.sendMail(
+                req,
+                MailUiHelper.buildInventoryWithdrawAction(player, draft.getItems()),
+                refundItems -> MailUiHelper.refundItemsToPlayer(player, refundItems, mailService)
+        ).thenAccept(res -> runOnMain(player, () -> MailUiHelper.sendResultFeedback(player, res, draft.getRecipient(), messages)));
+    }
+
+    public void confirmAndSendStaffDraft(Player player, DraftSession draft) {
+        String summary = "<color:#ffa502><b>» KONFIRMASI SURAT STAF «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>Target:</gray> <white><b>" + TextSanitizer.escapeMiniMessage(draft.getRecipient()) + "</b></white><newline>"
+                + "<color:#ffa502>»</color> <gray>Kategori:</gray> <red>" + draft.getCategory().label() + "</red><newline>"
+                + "<color:#ffa502>»</color> <gray>Wajib Konfirmasi:</gray> <white>" + (draft.isRequireAck() ? "Ya" : "Tidak") + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Item:</gray> <gold>" + draft.getItems().size() + "</gold>";
+
+        showConfirm(player, "Konfirmasi Staf", summary, draft.getItems(),
+                () -> {
+                    MailSendRequest req = MailSendRequest.builder()
+                            .sender(player.getUniqueId(), player.getName())
+                            .recipientName(draft.getRecipient())
+                            .category(draft.getCategory() != null ? draft.getCategory() : MailCategory.PUNISHMENT)
+                            .subject(draft.getSubject())
+                            .body(draft.getBody())
+                            .requiresAck(draft.isRequireAck())
+                            .expireDays(draft.getExpireDays())
+                            .items(draft.getItems())
+                            .bypassAll()
+                            .build();
+
+                    mailService.sendMail(
+                            req,
+                            MailUiHelper.buildInventoryWithdrawAction(player, draft.getItems()),
+                            refund -> MailUiHelper.refundItemsToPlayer(player, refund, mailService)
+                    ).thenAccept(res -> runOnMain(player, () -> MailUiHelper.sendResultFeedback(player, res, draft.getRecipient(), messages)));
+                },
+                () -> {
+                    if (isBedrock(player)) {
+                        bedrockStaff.show(player, this, draft);
+                    } else {
+                        javaStaff.show(player, this, draft);
+                    }
+                });
+    }
+
+    public void confirmAndSendBroadcastDraft(Player player, DraftSession draft) {
+        String summary = "<color:#ffa502><b>» KONFIRMASI BROADCAST MASSAL «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>Cakupan:</gray> <white><b>" + draft.getBroadcastScope().name() + "</b></white><newline>"
+                + "<color:#ffa502>»</color> <gray>Izinkan Akun Baru:</gray> <white>" + (draft.isIncludeFuture() ? "Ya" : "Tidak") + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Subjek:</gray> <white>" + TextSanitizer.escapeMiniMessage(draft.getSubject()) + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Item Kompensasi:</gray> <gold><b>" + draft.getItems().size() + " item</b></gold>";
+
+        showConfirm(player, "Konfirmasi Broadcast", summary, draft.getItems(),
+                () -> {
+                    BroadcastRequest req = BroadcastRequest.builder()
+                            .sender(player.getUniqueId(), player.getName())
+                            .category(draft.getCategory() != null ? draft.getCategory() : MailCategory.ADMIN_BROADCAST)
+                            .scope(draft.getBroadcastScope())
+                            .activeDays(draft.getActiveDays())
+                            .includeFuture(draft.isIncludeFuture())
+                            .subject(draft.getSubject())
+                            .body(draft.getBody())
+                            .items(draft.getItems())
+                            .build();
+
+                    broadcastService.sendBroadcast(req).thenAccept(id -> runOnMain(player, () ->
+                            messages.send(player, "broadcast-sent", Map.of(
+                                    "subject", draft.getSubject(),
+                                    "scope", draft.getBroadcastScope().name()
+                            ))));
+                },
+                () -> {
+                    if (isBedrock(player)) {
+                        bedrockAdmin.showBroadcastForm(player, this, draft);
+                    } else {
+                        javaAdmin.showBroadcastForm(player, this, draft);
+                    }
+                });
+    }
+
+    public void openInspectMailbox(Player player, String targetName) {
+        repo.findUserByName(targetName).thenCompose(opt -> {
+            if (opt.isEmpty()) {
+                return java.util.concurrent.CompletableFuture.completedFuture(List.<MailMessage>of());
+            }
+            return repo.inspectTargetMailbox(opt.get().uuid(), 15);
+        }).thenAccept(list -> runOnMain(player, () -> {
+            if (isBedrock(player)) {
+                bedrockAdmin.showInspectResults(player, this, targetName, list);
+            } else {
+                javaAdmin.showInspectResults(player, this, targetName, list);
+            }
+        }));
+    }
+
+    public void openAuditLog(Player player) {
+        repo.fetchRecentAudit(15).thenAccept(entries -> runOnMain(player, () -> {
+            if (isBedrock(player)) {
+                bedrockAdmin.showAuditLog(player, this, entries);
+            } else {
+                javaAdmin.showAuditLog(player, this, entries);
+            }
+        }));
+    }
+
+    public void reloadAndReopenAdmin(Player player) {
+        reloadCallback.run();
+        messages.send(player, "reload-success");
+        openAdminPortal(player);
+    }
+
+    private void showConfirm(Player player, String subtitle, String summaryMini,
+                             List<ItemStack> items, Runnable onConfirm, Runnable onCancel) {
+        if (isBedrock(player)) {
+            bedrockConfirm.show(player, summaryMini, items, onConfirm, onCancel);
+        } else {
+            javaConfirm.show(player, subtitle, summaryMini, items, onConfirm, onCancel);
+        }
+    }
+
+    private void runOnMain(Player player, Runnable task) {
+        Runnable guarded = () -> {
+            if (player.isOnline()) {
+                task.run();
+            }
+        };
+        if (Bukkit.isPrimaryThread()) {
+            guarded.run();
+        } else {
+            Bukkit.getScheduler().runTask(plugin, guarded);
+        }
+    }
+}

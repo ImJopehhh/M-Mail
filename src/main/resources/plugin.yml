@@ -1,0 +1,65 @@
+name: MMail
+version: '${project.version}'
+main: net.mappleproject.mmail.MMailPlugin
+api-version: '1.21.6'
+author: mappleproject
+description: Crossplay Minecraft Mail System (Paper Dialog API & Bedrock Cumulus) for Paper 1.21.6+
+softdepend:
+  - floodgate
+  - Geyser-Spigot
+  - packetevents
+  - Vault
+  - PlaceholderAPI
+  - Skript
+
+commands:
+  mail:
+    description: Membuka kotak masuk atau mengirim surat ke pemain
+    aliases: [mmail, surat]
+    permission: mmail.use
+    usage: /mail [send|sent|read|claim|help]
+  mailstaff:
+    description: Panel dan perintah surat resmi atau sanksi untuk staf
+    aliases: [ms, staffmail]
+    permission: mmail.staff
+    usage: /mailstaff [gui|send|history]
+  mailadmin:
+    description: Panel administrasi dan broadcast kompensasi global
+    aliases: [ma, adminmail]
+    permission: mmail.admin
+    usage: /mailadmin [gui|broadcast|inspect|audit|importusers|reload]
+
+permissions:
+  mmail.use:
+    description: Mengakses kotak masuk, membaca, mengklaim item, dan menghapus surat biasa
+    default: true
+  mmail.send:
+    description: Mengirim surat teks ke pemain lain
+    default: true
+  mmail.send.item:
+    description: Melampirkan item pada surat player-to-player
+    default: true
+  mmail.send.item.bypass.limit:
+    description: Melewati batas slot item, ukuran bytes, dan kuota per jam
+    default: op
+  mmail.send.item.bypass.blacklist:
+    description: Melewati daftar blacklist material, PDC key, dan lore item
+    default: op
+  mmail.send.item.bypass.cooldown:
+    description: Melewati cooldown pengiriman surat dan item
+    default: op
+  mmail.send.item.bypass.cost:
+    description: Bebas biaya kirim Vault
+    default: op
+  mmail.send.formatting:
+    description: Mengizinkan tag MiniMessage pada subjek dan isi surat
+    default: op
+  mmail.staff:
+    description: Mengakses panel dan perintah surat resmi staf
+    default: op
+  mmail.admin:
+    description: Akses penuh administrasi dan broadcast kompensasi global
+    default: op
+  mmail.admin.audit:
+    description: Melihat catatan audit transaksi item dan surat staf
+    default: op
