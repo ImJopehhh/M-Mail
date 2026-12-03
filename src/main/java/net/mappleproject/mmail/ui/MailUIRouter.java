@@ -158,7 +158,7 @@ public class MailUIRouter {
                     mailService.refreshCountsAsync(player.getUniqueId());
                     runOnMain(player, () -> {
                         if (opt.isEmpty()) {
-                            messages.send(player, "invalid-input", Map.of("reason", "Surat tidak ditemukan atau sudah terhapus."));
+                            messages.send(player, "invalid-input", Map.of("reason", "Mail was not found or has already been removed."));
                             openInbox(player, filter, search, page);
                             return;
                         }
@@ -226,8 +226,8 @@ public class MailUIRouter {
             switch (outcome.status()) {
                 case SUCCESS -> messages.send(player, "mail-claimed-success", Map.of("count", String.valueOf(outcome.itemCount())));
                 case ABORTED_INVENTORY_FULL -> messages.send(player, "mail-claim-aborted-full", Map.of("needed", String.valueOf(outcome.missingSlots())));
-                case ALREADY_CLAIMED_OR_EMPTY -> messages.send(player, "invalid-input", Map.of("reason", "Item sudah diklaim atau kosong."));
-                case IN_FLIGHT_LOCKED -> messages.send(player, "invalid-input", Map.of("reason", "Klaim sedang diproses, mohon tunggu sebentar."));
+                case ALREADY_CLAIMED_OR_EMPTY -> messages.send(player, "invalid-input", Map.of("reason", "Items have already been claimed or attachment is empty."));
+                case IN_FLIGHT_LOCKED -> messages.send(player, "invalid-input", Map.of("reason", "Claim is already in progress, please wait a moment."));
                 default -> messages.send(player, "db-error");
             }
             openRead(player, mailId, broadcast, filter, search, page);
@@ -244,11 +244,11 @@ public class MailUIRouter {
     }
 
     public void confirmDelete(Player player, MailMessage msg, MailFilter filter, String search, int page) {
-        String summary = "<color:#ffa502><b>» KONFIRMASI HAPUS SURAT «</b></color><newline>"
-                + "<gray>Apakah kamu yakin ingin menghapus surat <white><b>"
+        String summary = "<color:#ffa502><b>» CONFIRM DELETE MAIL «</b></color><newline>"
+                + "<gray>Are you sure you want to delete <white><b>"
                 + TextSanitizer.escapeMiniMessage(msg.subject()) + "</b></white>?</gray>";
 
-        showConfirm(player, "Konfirmasi Hapus", summary, List.of(),
+        showConfirm(player, "Confirm Delete", summary, List.of(),
                 () -> mailService.deleteByRecipient(player, msg.id(), msg.broadcast()).thenAccept(ok -> runOnMain(player, () -> {
                     if (ok) {
                         messages.send(player, "mail-deleted");
@@ -283,13 +283,13 @@ public class MailUIRouter {
             executePlayerDraft(player, draft);
             return;
         }
-        String summary = "<color:#ffa502><b>» KONFIRMASI PENGIRIMAN «</b></color><newline>"
-                + "<color:#ffa502>»</color> <gray>Penerima:</gray> <white><b>" + TextSanitizer.escapeMiniMessage(draft.getRecipient()) + "</b></white><newline>"
-                + "<color:#ffa502>»</color> <gray>Subjek:</gray> <white>" + TextSanitizer.escapeMiniMessage(draft.getSubject()) + "</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Jumlah Item:</gray> <gold><b>" + draft.getItems().size() + " item</b></gold><newline><newline>"
-                + "<gray>Periksa item yang dilampirkan di bawah ini sebelum mengirim:</gray>";
+        String summary = "<color:#ffa502><b>» CONFIRM DELIVERY «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>Recipient:</gray> <white><b>" + TextSanitizer.escapeMiniMessage(draft.getRecipient()) + "</b></white><newline>"
+                + "<color:#ffa502>»</color> <gray>Subject:</gray> <white>" + TextSanitizer.escapeMiniMessage(draft.getSubject()) + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Attached Items:</gray> <gold><b>" + draft.getItems().size() + " item(s)</b></gold><newline><newline>"
+                + "<gray>Review the attached items below before confirming:</gray>";
 
-        showConfirm(player, "Konfirmasi Kirim", summary, draft.getItems(),
+        showConfirm(player, "Confirm Delivery", summary, draft.getItems(),
                 () -> executePlayerDraft(player, draft),
                 () -> {
                     if (isBedrock(player)) {
@@ -323,13 +323,13 @@ public class MailUIRouter {
     }
 
     public void confirmAndSendStaffDraft(Player player, DraftSession draft) {
-        String summary = "<color:#ffa502><b>» KONFIRMASI SURAT STAF «</b></color><newline>"
+        String summary = "<color:#ffa502><b>» CONFIRM STAFF NOTICE «</b></color><newline>"
                 + "<color:#ffa502>»</color> <gray>Target:</gray> <white><b>" + TextSanitizer.escapeMiniMessage(draft.getRecipient()) + "</b></white><newline>"
-                + "<color:#ffa502>»</color> <gray>Kategori:</gray> <red>" + draft.getCategory().label() + "</red><newline>"
-                + "<color:#ffa502>»</color> <gray>Wajib Konfirmasi:</gray> <white>" + (draft.isRequireAck() ? "Ya" : "Tidak") + "</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Item:</gray> <gold>" + draft.getItems().size() + "</gold>";
+                + "<color:#ffa502>»</color> <gray>Category:</gray> <red>" + draft.getCategory().label() + "</red><newline>"
+                + "<color:#ffa502>»</color> <gray>Require Acknowledgement:</gray> <white>" + (draft.isRequireAck() ? "Yes" : "No") + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Items:</gray> <gold>" + draft.getItems().size() + "</gold>";
 
-        showConfirm(player, "Konfirmasi Staf", summary, draft.getItems(),
+        showConfirm(player, "Confirm Staff Notice", summary, draft.getItems(),
                 () -> {
                     MailSendRequest req = MailSendRequest.builder()
                             .sender(player.getUniqueId(), player.getName())
@@ -359,13 +359,13 @@ public class MailUIRouter {
     }
 
     public void confirmAndSendBroadcastDraft(Player player, DraftSession draft) {
-        String summary = "<color:#ffa502><b>» KONFIRMASI BROADCAST MASSAL «</b></color><newline>"
-                + "<color:#ffa502>»</color> <gray>Cakupan:</gray> <white><b>" + draft.getBroadcastScope().name() + "</b></white><newline>"
-                + "<color:#ffa502>»</color> <gray>Izinkan Akun Baru:</gray> <white>" + (draft.isIncludeFuture() ? "Ya" : "Tidak") + "</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Subjek:</gray> <white>" + TextSanitizer.escapeMiniMessage(draft.getSubject()) + "</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Item Kompensasi:</gray> <gold><b>" + draft.getItems().size() + " item</b></gold>";
+        String summary = "<color:#ffa502><b>» CONFIRM MASS BROADCAST «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>Scope:</gray> <white><b>" + draft.getBroadcastScope().name() + "</b></white><newline>"
+                + "<color:#ffa502>»</color> <gray>Allow Future Players:</gray> <white>" + (draft.isIncludeFuture() ? "Yes" : "No") + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Subject:</gray> <white>" + TextSanitizer.escapeMiniMessage(draft.getSubject()) + "</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Reward Items:</gray> <gold><b>" + draft.getItems().size() + " item(s)</b></gold>";
 
-        showConfirm(player, "Konfirmasi Broadcast", summary, draft.getItems(),
+        showConfirm(player, "Confirm Broadcast", summary, draft.getItems(),
                 () -> {
                     BroadcastRequest req = BroadcastRequest.builder()
                             .sender(player.getUniqueId(), player.getName())

@@ -70,8 +70,8 @@ class MailServiceTest {
                 .sender(sender, "Sender")
                 .recipientName("Target")
                 .category(MailCategory.PLAYER)
-                .subject("Halo")
-                .body("Isi")
+                .subject("Hello")
+                .body("Body")
                 .build();
 
         MailSendResult res = service.sendMail(req, () -> true, ignored -> refunded.set(true)).join();
@@ -93,8 +93,8 @@ class MailServiceTest {
                 .sender(sender, "Sender")
                 .recipientName("Target")
                 .category(MailCategory.PLAYER)
-                .subject("Subjek")
-                .body("Pesan")
+                .subject("Subject")
+                .body("Message")
                 .build();
 
         // Bypass limits false; simulate attachment check skipped via empty items vs non-empty check:

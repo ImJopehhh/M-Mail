@@ -81,7 +81,7 @@ public class MailCommand implements CommandExecutor, TabCompleter {
             boolean bc = args.length >= 3 && args[2].equalsIgnoreCase("broadcast");
             router.openRead(player, id, bc, net.mappleproject.mmail.model.MailFilter.ALL, "", 0);
         } catch (NumberFormatException ex) {
-            messages.send(player, "invalid-input", Map.of("reason", "ID surat harus berupa angka."));
+            messages.send(player, "invalid-input", Map.of("reason", "Mail ID must be a valid number."));
         }
     }
 
@@ -133,7 +133,7 @@ public class MailCommand implements CommandExecutor, TabCompleter {
             }
             ItemStack hand = player.getInventory().getItemInMainHand();
             if (hand.getType().isAir()) {
-                messages.send(player, "item-rejected", Map.of("reason", "Tangan utama kamu sedang kosong."));
+                messages.send(player, "item-rejected", Map.of("reason", "Your main hand is currently empty."));
                 return;
             }
             items.add(hand.clone());
@@ -163,19 +163,19 @@ public class MailCommand implements CommandExecutor, TabCompleter {
 
     private void sendHelp(Player player) {
         int slots = config.resolveMaxSlots(player);
-        ChatUI.sendHeader(player, "MMAIL", "Panduan Perintah");
-        sendClickableCommand(player, "/mail", "Membuka kotak masuk & menu utama");
-        sendClickableCommand(player, "/mail send [pemain]", "Membuka form tulis surat");
-        ChatUI.sendBullet(player, "<white>/mail send <pemain> <subjek> | <pesan> [--hand]</white> <dark_gray>-</dark_gray> <gray>Kirim cepat via chat</gray>");
-        sendClickableCommand(player, "/mail sent", "Melihat status baca & klaim surat terkirim");
-        ChatUI.sendItem(player, "Batas Slot Item", "<white>" + slots + " slot per surat</white>");
+        ChatUI.sendHeader(player, "MMAIL", "Command Guide");
+        sendClickableCommand(player, "/mail", "Open your inbox and main menu");
+        sendClickableCommand(player, "/mail send [player]", "Open the compose mail form");
+        ChatUI.sendBullet(player, "<white>/mail send <player> <subject> | <message> [--hand]</white> <dark_gray>-</dark_gray> <gray>Quick send via chat</gray>");
+        sendClickableCommand(player, "/mail sent", "Track read and claim status of sent mail");
+        ChatUI.sendItem(player, "Item Slot Limit", "<white>" + slots + " slot(s) per mail</white>");
         ChatUI.sendFooter(player);
     }
 
     private static void sendClickableCommand(Player player, String cmd, String desc) {
         Component line = ChatUI.parse("  <color:#ffa502>»</color> <yellow>" + cmd + "</yellow> <dark_gray>-</dark_gray> <gray>" + desc + "</gray>")
                 .clickEvent(ClickEvent.suggestCommand(cmd))
-                .hoverEvent(HoverEvent.showText(ChatUI.parse("<gray>Klik untuk mengisi perintah</gray>")));
+                .hoverEvent(HoverEvent.showText(ChatUI.parse("<gray>Click to autofill command</gray>")));
         player.sendMessage(line);
     }
 

@@ -24,7 +24,7 @@ public record MailMessage(
     public MailMessage {
         attachments = attachments != null ? List.copyOf(attachments) : List.of();
         senderName = senderName != null ? senderName : "System";
-        subject = subject != null ? subject : "(Tanpa Subjek)";
+        subject = subject != null ? subject : "(No Subject)";
         body = body != null ? body : "";
     }
 

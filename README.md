@@ -29,7 +29,7 @@ Crossplay mail plugin for **Paper 1.21.6+** (`net.mappleproject.mmail`), support
 | `/mail sent` | `mmail.use` | View sent mail read/claim status |
 | `/mail help` | `mmail.use` | Show command guide |
 | `/mailstaff` | `mmail.staff` | Open staff official/sanction panel |
-| `/mailstaff send <target> <PUNISHMENT\|NOTICE> <subject> \| <body > [--no-ack]` | `mmail.staff` | Send staff notice via CLI |
+| `/mailstaff send <target> <PUNISHMENT\|NOTICE> <subject> \| <body> [--no-ack]` | `mmail.staff` | Send staff notice via CLI |
 | `/mailadmin` | `mmail.admin` | Open admin portal |
 | `/mailadmin broadcast <ALL_REGISTERED\|ONLINE_NOW\|ACTIVE_DAYS> <subject> \| <body> [--hand] [--include-future]` | `mmail.admin` | Send mass broadcast |
 | `/mailadmin importusers` | `mmail.admin` | Async sync offline player cache into registry |
@@ -48,11 +48,11 @@ When **Skript** is installed, MMail registers native syntax automatically:
 command /rewardmail <player>:
     permission: op
     trigger:
-        send mmail from "EventSystem" to arg-1 with subject "Hadiah Event" and message "Terima kasih telah berpartisipasi!" with item player's tool
-        send "&aSurat hadiah dikirim! Unread saat ini: %unread mmail count of arg-1%" to player
+        send mmail from "EventSystem" to arg-1 with subject "Event Reward" and message "Thank you for participating!" with item player's tool
+        send "&aReward mail sent! Current unread count: %unread mmail count of arg-1%" to player
 
 on mmail receive:
-    send "&e[Skript] %player% menerima surat baru: %event-string%" to console
+    send "&e[Skript] %player% received new mail: %event-string%" to console
 ```
 
 ## Public Java API
@@ -64,8 +64,8 @@ if (api != null) {
             .sender(null, "QuestSystem")
             .recipient(player.getUniqueId())
             .category(MailCategory.ADMIN_COMPENSATION)
-            .subject("Hadiah Misi")
-            .body("Kamu menyelesaikan misi harian!")
+            .subject("Quest Reward")
+            .body("You completed the daily quest!")
             .addItem(rewardItem)
             .bypassAll()
             .build();

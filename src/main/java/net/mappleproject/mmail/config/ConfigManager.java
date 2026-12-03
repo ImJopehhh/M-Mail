@@ -60,7 +60,7 @@ public class ConfigManager {
                 templates.put(key, new StaffTemplate(
                         key,
                         cat,
-                        item.getString("subject", "Pemberitahuan Staf"),
+                        item.getString("subject", "Official Staff Notice"),
                         item.getString("body", ""),
                         item.getBoolean("require-ack", true),
                         item.getInt("expire-days", 0)

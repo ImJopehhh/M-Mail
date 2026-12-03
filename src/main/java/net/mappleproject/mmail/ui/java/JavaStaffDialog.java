@@ -37,18 +37,18 @@ public class JavaStaffDialog {
         int maxSlots = config.resolveMaxSlots(player);
 
         StringBuilder intro = new StringBuilder();
-        intro.append("<color:#ffa502><b>» PANEL SURAT RESMI STAF «</b></color><newline>");
-        intro.append("<gray>Kirim surat sanksi atau pemberitahuan resmi ke pemain. Surat bertanda wajib konfirmasi tidak dapat dihapus sebelum dikonfirmasi target.</gray>");
+        intro.append("<color:#ffa502><b>» STAFF OFFICIAL NOTICE PANEL «</b></color><newline>");
+        intro.append("<gray>Send official notices or sanction letters to players. Letters requiring acknowledgement cannot be deleted until confirmed by the recipient.</gray>");
         if (!draft.getItems().isEmpty()) {
-            intro.append("<newline><color:#ffa502>»</color> <gray>Lampiran Terpilih:</gray> <green>").append(draft.getItems().size()).append(" item</green>");
+            intro.append("<newline><color:#ffa502>»</color> <gray>Selected Attachments:</gray> <green>").append(draft.getItems().size()).append(" item(s)</green>");
         }
 
         List<SingleOptionDialogInput.OptionEntry> categoryEntries = List.of(
                 SingleOptionDialogInput.OptionEntry.create(MailCategory.PUNISHMENT.name(),
-                        JavaDialogFactory.MM.deserialize("<red>Surat Sanksi / Peringatan</red>"),
+                        JavaDialogFactory.MM.deserialize("<red>Sanction / Warning Notice</red>"),
                         draft.getCategory() == null || draft.getCategory() == MailCategory.PUNISHMENT),
                 SingleOptionDialogInput.OptionEntry.create(MailCategory.STAFF_NOTICE.name(),
-                        JavaDialogFactory.MM.deserialize("<gold>Pemberitahuan Resmi Staf</gold>"),
+                        JavaDialogFactory.MM.deserialize("<gold>Official Staff Notice</gold>"),
                         draft.getCategory() == MailCategory.STAFF_NOTICE)
         );
 
@@ -61,30 +61,30 @@ public class JavaStaffDialog {
         }
 
         List<DialogInput> inputs = List.of(
-                DialogInput.text("target", wide, JavaDialogFactory.MM.deserialize("<gray>Target Pemain</gray>"),
+                DialogInput.text("target", wide, JavaDialogFactory.MM.deserialize("<gray>Target Player</gray>"),
                         true, draft.getRecipient() != null ? draft.getRecipient() : "", 16, null),
                 DialogInput.singleOption("category", wide, categoryEntries,
-                        JavaDialogFactory.MM.deserialize("<gray>Kategori Surat</gray>"), true),
+                        JavaDialogFactory.MM.deserialize("<gray>Notice Category</gray>"), true),
                 DialogInput.singleOption("template", wide, templateEntries,
-                        JavaDialogFactory.MM.deserialize("<gray>Preset Template (Opsional)</gray>"), true),
-                DialogInput.text("subject", wide, JavaDialogFactory.MM.deserialize("<gray>Subjek</gray>"),
+                        JavaDialogFactory.MM.deserialize("<gray>Preset Template (Optional)</gray>"), true),
+                DialogInput.text("subject", wide, JavaDialogFactory.MM.deserialize("<gray>Subject</gray>"),
                         true, draft.getSubject() != null ? draft.getSubject() : "", config.getMaxSubjectLength(), null),
-                DialogInput.text("body", wide, JavaDialogFactory.MM.deserialize("<gray>Isi Surat</gray>"),
+                DialogInput.text("body", wide, JavaDialogFactory.MM.deserialize("<gray>Message Body</gray>"),
                         true, draft.getBody() != null ? draft.getBody() : "", config.getMaxBodyLength(),
                         TextDialogInput.MultilineOptions.create(5, 85)),
-                DialogInput.bool("require_ack", JavaDialogFactory.MM.deserialize("<gold>Wajib konfirmasi baca oleh target</gold>"))
+                DialogInput.bool("require_ack", JavaDialogFactory.MM.deserialize("<gold>Require recipient acknowledgement</gold>"))
                         .initial(true).build(),
-                DialogInput.numberRange("expire_days", JavaDialogFactory.MM.deserialize("<gray>Masa Berlaku (0 = Permanen)</gray>"), 0f, 90f)
+                DialogInput.numberRange("expire_days", JavaDialogFactory.MM.deserialize("<gray>Expiration (0 = Permanent)</gray>"), 0f, 90f)
                         .width(wide).step(1f).initial((float) draft.getExpireDays())
-                        .labelFormat("%s: %s hari").build(),
-                DialogInput.bool("attach_hand", JavaDialogFactory.MM.deserialize("<aqua>Lampirkan item tangan utama</aqua>"))
+                        .labelFormat("%s: %s day(s)").build(),
+                DialogInput.bool("attach_hand", JavaDialogFactory.MM.deserialize("<aqua>Attach main hand item</aqua>"))
                         .initial(false).build()
         );
 
         List<ActionButton> actions = new ArrayList<>();
         actions.add(JavaDialogFactory.button(
-                "<gradient:#f5af19:#e17055><b>✔ Kirim Surat Resmi Staf</b></gradient>",
-                "<gray>Kirim surat resmi ke target dan catat ke audit log</gray>",
+                "<gradient:#f5af19:#e17055><b>✔ Send Official Notice</b></gradient>",
+                "<gray>Send staff notice to target and record in audit log</gray>",
                 wide, plugin, player, (p, view) -> {
                     String target = view.getText("target");
                     String tplId = view.getText("template");
@@ -122,7 +122,7 @@ public class JavaStaffDialog {
                     if (draft.getRecipient() == null || draft.getRecipient().isBlank()
                             || draft.getSubject() == null || draft.getSubject().isBlank()
                             || draft.getBody() == null || draft.getBody().isBlank()) {
-                        messages.send(p, "invalid-input", Map.of("reason", "Target, subjek, dan isi surat wajib diisi."));
+                        messages.send(p, "invalid-input", Map.of("reason", "Target, subject, and message body are required."));
                         show(p, router, draft);
                         return;
                     }
@@ -132,8 +132,8 @@ public class JavaStaffDialog {
         ));
 
         actions.add(JavaDialogFactory.button(
-                "<gold><b>Pilih Multi-Item (Inventory)</b></gold>",
-                "<gray>Lampirkan barang bukti/kompensasi hingga " + maxSlots + " slot</gray>",
+                "<gold><b>Select Multi-Items (Inventory)</b></gold>",
+                "<gray>Attach up to " + maxSlots + " item(s)</gray>",
                 wide, plugin, player, (p, view) -> {
                     draft.setRecipient(view.getText("target"));
                     draft.setSubject(view.getText("subject"));
@@ -144,10 +144,10 @@ public class JavaStaffDialog {
                 }
         ));
 
-        ActionButton close = JavaDialogFactory.closeButton("<red><b>✕ Tutup Panel Staf</b></red>", wide, plugin, player, null);
+        ActionButton close = JavaDialogFactory.closeButton("<red><b>✕ Close Staff Panel</b></red>", wide, plugin, player, null);
         DialogBase base = JavaDialogFactory.base(
-                JavaDialogFactory.title("MMAIL STAFF", "Surat Resmi & Sanksi"),
-                "Panel Staf MMail",
+                JavaDialogFactory.title("MMAIL STAFF", "Official Notice & Sanctions"),
+                "MMail Staff Panel",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 List.of(JavaDialogFactory.body(intro.toString(), config)),

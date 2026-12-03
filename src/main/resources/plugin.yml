@@ -14,52 +14,52 @@ softdepend:
 
 commands:
   mail:
-    description: Membuka kotak masuk atau mengirim surat ke pemain
-    aliases: [mmail, surat]
+    description: Open your mailbox or send mail to other players
+    aliases: [mmail]
     permission: mmail.use
-    usage: /mail [send|sent|read|claim|help]
+    usage: /mail [send|sent|read|help]
   mailstaff:
-    description: Panel dan perintah surat resmi atau sanksi untuk staf
+    description: Staff panel and commands for official notices or sanctions
     aliases: [ms, staffmail]
     permission: mmail.staff
     usage: /mailstaff [gui|send|history]
   mailadmin:
-    description: Panel administrasi dan broadcast kompensasi global
+    description: Administrative panel and global compensation broadcasts
     aliases: [ma, adminmail]
     permission: mmail.admin
-    usage: /mailadmin [gui|broadcast|inspect|audit|importusers|reload]
+    usage: /mailadmin [gui|broadcast|send|inspect|audit|importusers|reload]
 
 permissions:
   mmail.use:
-    description: Mengakses kotak masuk, membaca, mengklaim item, dan menghapus surat biasa
+    description: Access inbox, read mail, claim items, and delete regular mail
     default: true
   mmail.send:
-    description: Mengirim surat teks ke pemain lain
+    description: Send text mail to other players
     default: true
   mmail.send.item:
-    description: Melampirkan item pada surat player-to-player
+    description: Attach items to player-to-player mail
     default: true
   mmail.send.item.bypass.limit:
-    description: Melewati batas slot item, ukuran bytes, dan kuota per jam
+    description: Bypass item slot limits, byte limits, and hourly item quotas
     default: op
   mmail.send.item.bypass.blacklist:
-    description: Melewati daftar blacklist material, PDC key, dan lore item
+    description: Bypass material, PDC key, and lore item blacklists
     default: op
   mmail.send.item.bypass.cooldown:
-    description: Melewati cooldown pengiriman surat dan item
+    description: Bypass mail and item send cooldowns
     default: op
   mmail.send.item.bypass.cost:
-    description: Bebas biaya kirim Vault
+    description: Bypass Vault sending fees
     default: op
   mmail.send.formatting:
-    description: Mengizinkan tag MiniMessage pada subjek dan isi surat
+    description: Allow MiniMessage formatting tags in mail subject and body
     default: op
   mmail.staff:
-    description: Mengakses panel dan perintah surat resmi staf
+    description: Access staff official and sanction mail panel
     default: op
   mmail.admin:
-    description: Akses penuh administrasi dan broadcast kompensasi global
+    description: Full administrative access and global compensation broadcasts
     default: op
   mmail.admin.audit:
-    description: Melihat catatan audit transaksi item dan surat staf
+    description: View item transaction and staff mail audit logs
     default: op

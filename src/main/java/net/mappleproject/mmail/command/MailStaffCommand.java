@@ -69,7 +69,7 @@ public class MailStaffCommand implements CommandExecutor, TabCompleter {
             }
             String combined = raw.toString().trim();
             int pipe = combined.indexOf('|');
-            String subject = pipe > 0 ? combined.substring(0, pipe).trim() : "Surat Resmi Staf";
+            String subject = pipe > 0 ? combined.substring(0, pipe).trim() : "Official Staff Notice";
             String body = pipe > 0 ? combined.substring(pipe + 1).trim() : combined;
 
             MailSendRequest req = MailSendRequest.builder()
@@ -103,10 +103,10 @@ public class MailStaffCommand implements CommandExecutor, TabCompleter {
     }
 
     private void sendUsage(CommandSender sender) {
-        ChatUI.sendHeader(sender, "MMAIL STAFF", "Panel Surat Resmi");
-        ChatUI.sendBullet(sender, "<white>/mailstaff</white> <dark_gray>-</dark_gray> <gray>Buka GUI panel surat staf</gray>");
-        ChatUI.sendBullet(sender, "<white>/mailstaff send <target> <PUNISHMENT|NOTICE> <subjek> | <isi> [--no-ack]</white>");
-        ChatUI.sendBullet(sender, "<white>/mailstaff history <target></white> <dark_gray>-</dark_gray> <gray>Cek riwayat surat target</gray>");
+        ChatUI.sendHeader(sender, "MMAIL STAFF", "Official Notice Panel");
+        ChatUI.sendBullet(sender, "<white>/mailstaff</white> <dark_gray>-</dark_gray> <gray>Open staff official mail GUI</gray>");
+        ChatUI.sendBullet(sender, "<white>/mailstaff send <target> <PUNISHMENT|NOTICE> <subject> | <body> [--no-ack]</white>");
+        ChatUI.sendBullet(sender, "<white>/mailstaff history <target></white> <dark_gray>-</dark_gray> <gray>Inspect target player's mail history</gray>");
         ChatUI.sendFooter(sender);
     }
 

@@ -2,7 +2,6 @@ package net.mappleproject.mmail.ui.java;
 
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
-import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
@@ -39,19 +38,19 @@ public class JavaInboxDialog {
         int wide = config.getButtonWide();
 
         StringBuilder bodyText = new StringBuilder();
-        bodyText.append("<color:#ffa502><b>» KOTAK MASUK PEMAIN «</b></color><newline>");
-        bodyText.append("<color:#ffa502>»</color> <gray>Belum Dibaca:</gray> <white><b>").append(counts.unreadCount()).append("</b></white>");
-        bodyText.append(" <dark_gray>|</dark_gray> <gray>Item Menunggu:</gray> <gold><b>").append(counts.unclaimedCount()).append("</b></gold><newline>");
-        bodyText.append("<color:#ffa502>»</color> <gray>Halaman:</gray> <white>").append(page + 1).append("</white>");
+        bodyText.append("<color:#ffa502><b>» PLAYER INBOX «</b></color><newline>");
+        bodyText.append("<color:#ffa502>»</color> <gray>Unread:</gray> <white><b>").append(counts.unreadCount()).append("</b></white>");
+        bodyText.append(" <dark_gray>|</dark_gray> <gray>Pending Items:</gray> <gold><b>").append(counts.unclaimedCount()).append("</b></gold><newline>");
+        bodyText.append("<color:#ffa502>»</color> <gray>Page:</gray> <white>").append(page + 1).append("</white>");
         bodyText.append(" <dark_gray>|</dark_gray> <gray>Filter:</gray> <yellow>").append(activeFilter.displayName()).append("</yellow>");
         if (searchQuery != null && !searchQuery.isBlank()) {
-            bodyText.append(" <dark_gray>|</dark_gray> <gray>Cari:</gray> <white>").append(TextSanitizer.escapeMiniMessage(searchQuery)).append("</white>");
+            bodyText.append(" <dark_gray>|</dark_gray> <gray>Search:</gray> <white>").append(TextSanitizer.escapeMiniMessage(searchQuery)).append("</white>");
         }
         if (counts.pendingAckCount() > 0) {
-            bodyText.append("<newline><red><b>! Kamu memiliki ").append(counts.pendingAckCount()).append(" surat resmi staf yang wajib dikonfirmasi.</b></red>");
+            bodyText.append("<newline><red><b>! You have ").append(counts.pendingAckCount()).append(" official staff notice(s) awaiting acknowledgement.</b></red>");
         }
         if (pageItems.isEmpty()) {
-            bodyText.append("<newline><newline><dark_gray>Tidak ada surat yang cocok pada halaman ini.</dark_gray>");
+            bodyText.append("<newline><newline><dark_gray>No mail matches this page.</dark_gray>");
         }
 
         List<SingleOptionDialogInput.OptionEntry> filterEntries = new ArrayList<>();
@@ -64,15 +63,15 @@ public class JavaInboxDialog {
         }
 
         List<DialogInput> inputs = List.of(
-                DialogInput.singleOption("filter", wide, filterEntries, JavaDialogFactory.MM.deserialize("<gray>Filter Surat</gray>"), true),
-                DialogInput.text("search", wide, JavaDialogFactory.MM.deserialize("<gray>Cari Pengirim / Subjek</gray>"), true,
+                DialogInput.singleOption("filter", wide, filterEntries, JavaDialogFactory.MM.deserialize("<gray>Filter Mail</gray>"), true),
+                DialogInput.text("search", wide, JavaDialogFactory.MM.deserialize("<gray>Search Sender / Subject</gray>"), true,
                         searchQuery != null ? searchQuery : "", 32, null)
         );
 
         List<ActionButton> actions = new ArrayList<>();
         actions.add(JavaDialogFactory.button(
-                "<yellow><b>Terapkan Filter & Cari</b></yellow>",
-                "<gray>Muat ulang daftar surat sesuai filter dan kata kunci di atas</gray>",
+                "<yellow><b>Apply Filter & Search</b></yellow>",
+                "<gray>Refresh mail list using the selected filter and search query</gray>",
                 wide, plugin, player, (p, view) -> {
                     MailFilter chosen = MailFilter.fromKey(view.getText("filter"));
                     String q = view.getText("search");
@@ -82,8 +81,8 @@ public class JavaInboxDialog {
 
         if (player.hasPermission("mmail.send")) {
             actions.add(JavaDialogFactory.button(
-                    "<gradient:#2ed573:#1e90ff><b>Tulis Surat Baru</b></gradient>",
-                    "<gray>Kirim pesan atau item ke pemain lain</gray>",
+                    "<gradient:#2ed573:#1e90ff><b>Compose New Mail</b></gradient>",
+                    "<gray>Send a message or item to another player</gray>",
                     wide, plugin, player, (p, view) -> router.openCompose(p, null)
             ));
         }
@@ -95,11 +94,11 @@ public class JavaInboxDialog {
             String label = badge + " <white>" + subjectSafe + "</white> <dark_gray>• " + senderSafe + "</dark_gray>";
 
             StringBuilder tip = new StringBuilder();
-            tip.append("<color:#ffa502>»</color> <gray>Kategori:</gray> <white>").append(msg.category().label()).append("</white><newline>");
-            tip.append("<color:#ffa502>»</color> <gray>Dari:</gray> <yellow>").append(senderSafe).append("</yellow><newline>");
-            tip.append("<color:#ffa502>»</color> <gray>Waktu:</gray> <white>").append(MailUiHelper.formatTime(msg.createdAt())).append("</white><newline>");
+            tip.append("<color:#ffa502>»</color> <gray>Category:</gray> <white>").append(msg.category().label()).append("</white><newline>");
+            tip.append("<color:#ffa502>»</color> <gray>From:</gray> <yellow>").append(senderSafe).append("</yellow><newline>");
+            tip.append("<color:#ffa502>»</color> <gray>Sent:</gray> <white>").append(MailUiHelper.formatTime(msg.createdAt())).append("</white><newline>");
             if (!msg.attachments().isEmpty()) {
-                tip.append("<color:#ffa502>»</color> <gray>Lampiran:</gray> <gold>").append(msg.unclaimedCount()).append(" item belum diklaim</gold><newline>");
+                tip.append("<color:#ffa502>»</color> <gray>Attachments:</gray> <gold>").append(msg.unclaimedCount()).append(" unclaimed item(s)</gold><newline>");
             }
             tip.append("<gray>").append(TextSanitizer.escapeMiniMessage(MailUiHelper.previewSnippet(msg.body(), 64))).append("</gray>");
 
@@ -109,44 +108,44 @@ public class JavaInboxDialog {
 
         if (page > 0) {
             actions.add(JavaDialogFactory.button(
-                    "<gold><b>« Halaman Sebelumnya</b></gold>",
-                    "<gray>Kembali ke halaman " + page + "</gray>",
+                    "<gold><b>« Previous Page</b></gold>",
+                    "<gray>Go back to page " + page + "</gray>",
                     wide, plugin, player, (p, view) -> router.openInbox(p, activeFilter, searchQuery, page - 1)
             ));
         }
         if (hasNextPage) {
             actions.add(JavaDialogFactory.button(
-                    "<gold><b>Halaman Berikutnya »</b></gold>",
-                    "<gray>Lanjut ke halaman " + (page + 2) + "</gray>",
+                    "<gold><b>Next Page »</b></gold>",
+                    "<gray>Continue to page " + (page + 2) + "</gray>",
                     wide, plugin, player, (p, view) -> router.openInbox(p, activeFilter, searchQuery, page + 1)
             ));
         }
 
         actions.add(JavaDialogFactory.button(
-                "<aqua><b>Kotak Terkirim (Sent Box)</b></aqua>",
-                "<gray>Lihat status dibaca dan klaim surat yang pernah kamu kirim</gray>",
+                "<aqua><b>Sent Box</b></aqua>",
+                "<gray>Track read and claim status of mail you have sent</gray>",
                 wide, plugin, player, (p, view) -> router.openSentBox(p, 0)
         ));
 
         if (counts.unreadCount() > 0) {
             actions.add(JavaDialogFactory.button(
-                    "<green><b>Tandai Semua Dibaca</b></green>",
-                    "<gray>Menandai surat biasa sebagai terbaca (surat wajib konfirmasi tidak berubah)</gray>",
+                    "<green><b>Mark All as Read</b></green>",
+                    "<gray>Marks regular mail as read (staff notices requiring confirmation stay pending)</gray>",
                     wide, plugin, player, (p, view) -> router.markAllReadAndRefresh(p, activeFilter, searchQuery, page)
             ));
         }
 
         actions.add(JavaDialogFactory.button(
-                "<gray><b>? Bantuan & Aturan</b></gray>",
-                "<gray>Lihat panduan, batas item, dan kebijakan MMail</gray>",
+                "<gray><b>? Help & Rules</b></gray>",
+                "<gray>View instructions, item limits, and MMail policies</gray>",
                 wide, plugin, player, (p, view) -> router.openHelp(p)
         ));
 
-        ActionButton exit = JavaDialogFactory.closeButton("<red><b>✕ Tutup Kotak Masuk</b></red>", wide, plugin, player, null);
+        ActionButton exit = JavaDialogFactory.closeButton("<red><b>✕ Close Inbox</b></red>", wide, plugin, player, null);
 
         DialogBase base = JavaDialogFactory.base(
-                JavaDialogFactory.title("MMAIL", "Kotak Masuk"),
-                "Kotak Masuk MMail",
+                JavaDialogFactory.title("MMAIL", "Inbox"),
+                "MMail Inbox",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 List.of(JavaDialogFactory.body(bodyText.toString(), config)),

@@ -1,11 +1,11 @@
 package net.mappleproject.mmail.model;
 
 public enum MailFilter {
-    ALL("Semua"),
-    UNREAD("Belum Dibaca"),
-    HAS_ITEM("Berisi Item"),
-    STAFF("Surat Staf"),
-    BROADCAST("Pengumuman & Kompensasi");
+    ALL("All"),
+    UNREAD("Unread"),
+    HAS_ITEM("With Items"),
+    STAFF("Staff Mail"),
+    BROADCAST("Announcements");
 
     private final String displayName;
 

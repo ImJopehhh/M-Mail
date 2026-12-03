@@ -33,7 +33,7 @@ public class BedrockStaffForm {
     public void show(Player player, MailUIRouter router, DraftSession draft) {
         int maxSlots = config.resolveMaxSlots(player);
 
-        List<String> categories = List.of("Surat Sanksi / Peringatan", "Pemberitahuan Resmi Staf");
+        List<String> categories = List.of("Sanction / Warning Notice", "Official Staff Notice");
         List<ConfigManager.StaffTemplate> templateList = new ArrayList<>(config.getStaffTemplates().values());
         List<String> templateLabels = new ArrayList<>();
         templateLabels.add("Manual / Custom Input");
@@ -42,17 +42,17 @@ public class BedrockStaffForm {
         }
 
         CustomForm form = CustomForm.builder()
-                .title(messages.formatBedrock("bedrock.staff-title", "§8» §c§lMMAIL STAFF §8• §7Surat Resmi§r", Map.of()))
-                .label("§e» §7Kirim surat resmi staf atau sanksi ke pemain.§r")
-                .input("§7Nama Target Pemain", "Contoh: Steve", draft.getRecipient() != null ? draft.getRecipient() : "")
-                .dropdown("§7Kategori Surat", categories, draft.getCategory() == MailCategory.STAFF_NOTICE ? 1 : 0)
-                .dropdown("§7Preset Template (Opsional)", templateLabels, 0)
-                .input("§7Subjek Surat", "Kosongkan jika pakai preset", draft.getSubject() != null ? draft.getSubject() : "")
-                .input("§7Isi Surat", "Kosongkan jika pakai preset", draft.getBody() != null ? draft.getBody() : "")
-                .toggle("§eWajib konfirmasi baca oleh target?§r", true)
-                .slider("§7Masa Berlaku (Hari, 0 = Permanen)", 0f, 90f, 1f, (float) draft.getExpireDays())
-                .toggle("§bLampirkan item di tangan utama?§r", false)
-                .toggle("§6Pilih multi-item lewat Inventory Picker?§r", false)
+                .title(messages.formatBedrock("bedrock.staff-title", "§8» §c§lMMAIL STAFF §8• §7Official Notice§r", Map.of()))
+                .label("§e» §7Send official staff notices or sanction letters to players.§r")
+                .input("§7Target Player Name", "Example: Steve", draft.getRecipient() != null ? draft.getRecipient() : "")
+                .dropdown("§7Notice Category", categories, draft.getCategory() == MailCategory.STAFF_NOTICE ? 1 : 0)
+                .dropdown("§7Preset Template (Optional)", templateLabels, 0)
+                .input("§7Subject", "Leave blank if using preset", draft.getSubject() != null ? draft.getSubject() : "")
+                .input("§7Message Body", "Leave blank if using preset", draft.getBody() != null ? draft.getBody() : "")
+                .toggle("§eRequire recipient acknowledgement?§r", true)
+                .slider("§7Expiration (Days, 0 = Permanent)", 0f, 90f, 1f, (float) draft.getExpireDays())
+                .toggle("§bAttach main hand item?§r", false)
+                .toggle("§6Open multi-item Inventory Picker?§r", false)
                 .validResultHandler(response -> {
                     response.includeLabels(false);
                     String target = response.asInput();
@@ -104,7 +104,7 @@ public class BedrockStaffForm {
                             }
                         }
                         if (target == null || target.isBlank() || finalSubj == null || finalSubj.isBlank() || finalBody == null || finalBody.isBlank()) {
-                            messages.send(player, "invalid-input", Map.of("reason", "Target, subjek, dan isi surat wajib diisi."));
+                            messages.send(player, "invalid-input", Map.of("reason", "Target, subject, and message body are required."));
                             return;
                         }
                         router.confirmAndSendStaffDraft(player, draft);

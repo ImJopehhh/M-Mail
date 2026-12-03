@@ -20,16 +20,16 @@ class TextSanitizerTest {
 
     @Test
     void shouldAllowMiniMessageTagsWhenPermitted() {
-        String formatted = "<gold>Pengumuman Resmi</gold>";
+        String formatted = "<gold>Official Notice</gold>";
 
         String result = TextSanitizer.sanitizeBody(formatted, true, 1000, 20);
 
-        assertEquals("<gold>Pengumuman Resmi</gold>", result);
+        assertEquals("<gold>Official Notice</gold>", result);
     }
 
     @Test
     void shouldStripNewlinesFromSubjectAndTruncate() {
-        String raw = "Judul\nInjeksi\r\nBarisPanjangSekali1234567890";
+        String raw = "Subject\nInjection\r\nVeryLongLine1234567890";
 
         String result = TextSanitizer.sanitizeSubject(raw, false, 16);
 
@@ -49,12 +49,12 @@ class TextSanitizerTest {
 
     @Test
     void shouldStripControlCharactersAndSectionColorsFromRawInput() {
-        String raw = "Halo \u0007§cAdmin";
+        String raw = "Hello \u0007§cAdmin";
 
         String result = TextSanitizer.sanitizeSubject(raw, false, 64);
 
         assertFalse(result.contains("\u0007"));
         assertFalse(result.contains("§"));
-        assertEquals("Halo Admin", result);
+        assertEquals("Hello Admin", result);
     }
 }

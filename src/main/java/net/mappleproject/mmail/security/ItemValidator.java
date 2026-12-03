@@ -51,17 +51,17 @@ public final class ItemValidator {
             Rules rules
     ) {
         if (item == null || item.getType().isAir() || item.getAmount() <= 0) {
-            return Result.rejected("Item kosong tidak dapat dilampirkan.");
+            return Result.rejected("Empty items cannot be attached.");
         }
         if (!rules.enabled() && !bypassLimit) {
-            return Result.rejected("Fitur lampiran item saat ini dinonaktifkan.");
+            return Result.rejected("Item attachments are currently disabled.");
         }
 
         byte[] serialized;
         try {
             serialized = item.serializeAsBytes();
         } catch (Throwable ex) {
-            return Result.rejected("Item gagal diserialisasi secara aman.");
+            return Result.rejected("Failed to safely serialize item data.");
         }
 
         boolean hasNestedItems = hasNestedContainerItems(item);
@@ -92,28 +92,28 @@ public final class ItemValidator {
     ) {
         if (materialName == null || materialName.isBlank() || materialName.equalsIgnoreCase("AIR")
                 || materialName.equalsIgnoreCase("CAVE_AIR") || materialName.equalsIgnoreCase("VOID_AIR")) {
-            return Result.rejected("Material item tidak valid.");
+            return Result.rejected("Invalid item material.");
         }
         if (!rules.enabled() && !bypassLimit) {
-            return Result.rejected("Fitur lampiran item saat ini dinonaktifkan.");
+            return Result.rejected("Item attachments are currently disabled.");
         }
         if (!bypassLimit && byteLength > rules.maxItemBytes()) {
-            return Result.rejected("Ukuran data item (" + byteLength + " B) melebihi batas " + rules.maxItemBytes() + " B.");
+            return Result.rejected("Item data size (" + byteLength + " B) exceeds the " + rules.maxItemBytes() + " B limit.");
         }
         if (!bypassBlacklist) {
             if (rules.blockNestedContainers() && hasNestedItems) {
-                return Result.rejected("Kontainer yang berisi item (Shulker/Bundle) diblokir demi keamanan.");
+                return Result.rejected("Containers holding nested items (Shulker/Bundle) are blocked for security.");
             }
             for (String pattern : rules.blacklistMaterials()) {
                 if (matchesWildcard(materialName, pattern)) {
-                    return Result.rejected("Material " + materialName + " masuk dalam daftar blokir.");
+                    return Result.rejected("Material " + materialName + " is blacklisted.");
                 }
             }
             for (String key : pdcKeys) {
                 String lowerKey = key.toLowerCase(Locale.ROOT);
                 for (String blockedKey : rules.blacklistPdcKeys()) {
                     if (!blockedKey.isBlank() && lowerKey.contains(blockedKey.toLowerCase(Locale.ROOT))) {
-                        return Result.rejected("Item mengandung tag khusus terlarang (" + blockedKey + ").");
+                        return Result.rejected("Item contains a restricted custom tag (" + blockedKey + ").");
                     }
                 }
             }
@@ -121,7 +121,7 @@ public final class ItemValidator {
                 String lowerLine = line.toLowerCase(Locale.ROOT);
                 for (String blockedPhrase : rules.blacklistLoreContains()) {
                     if (!blockedPhrase.isBlank() && lowerLine.contains(blockedPhrase.toLowerCase(Locale.ROOT))) {
-                        return Result.rejected("Item memiliki keterangan terlarang (" + blockedPhrase + ").");
+                        return Result.rejected("Item lore contains a restricted phrase (" + blockedPhrase + ").");
                     }
                 }
             }

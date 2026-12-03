@@ -41,37 +41,37 @@ public class JavaComposeDialog {
         boolean hasValidHand = !handItem.getType().isAir();
         String handStatus = hasValidHand
                 ? "<white>" + TextSanitizer.escapeMiniMessage(ItemSerializer.extractPlainDisplayName(handItem)) + " x" + handItem.getAmount() + "</white>"
-                : "<dark_gray>Kosong</dark_gray>";
+                : "<dark_gray>Empty</dark_gray>";
 
         StringBuilder intro = new StringBuilder();
-        intro.append("<color:#ffa502><b>» TULIS SURAT BARU «</b></color><newline>");
-        intro.append("<color:#ffa502>»</color> <gray>Maks Lampiran:</gray> <white>").append(canAttach ? maxSlots + " Slot" : "Dinonaktifkan").append("</white><newline>");
-        intro.append("<color:#ffa502>»</color> <gray>Item Tangan Utama:</gray> ").append(handStatus);
+        intro.append("<color:#ffa502><b>» COMPOSE NEW MAIL «</b></color><newline>");
+        intro.append("<color:#ffa502>»</color> <gray>Attachment Limit:</gray> <white>").append(canAttach ? maxSlots + " Slot(s)" : "Disabled").append("</white><newline>");
+        intro.append("<color:#ffa502>»</color> <gray>Main Hand Item:</gray> ").append(handStatus);
         if (!draft.getItems().isEmpty()) {
-            intro.append("<newline><color:#ffa502>»</color> <gray>Item Multi-Picker:</gray> <green>").append(draft.getItems().size()).append(" item terpilih</green>");
+            intro.append("<newline><color:#ffa502>»</color> <gray>Selected Items:</gray> <green>").append(draft.getItems().size()).append(" item(s)</green>");
         }
 
         List<DialogInput> inputs = new ArrayList<>();
         inputs.add(DialogInput.text("recipient", wide,
-                JavaDialogFactory.MM.deserialize("<gray>Nama Penerima</gray>"),
+                JavaDialogFactory.MM.deserialize("<gray>Recipient Name</gray>"),
                 true, draft.getRecipient() != null ? draft.getRecipient() : "", 16, null));
         inputs.add(DialogInput.text("subject", wide,
-                JavaDialogFactory.MM.deserialize("<gray>Subjek Surat</gray>"),
+                JavaDialogFactory.MM.deserialize("<gray>Mail Subject</gray>"),
                 true, draft.getSubject() != null ? draft.getSubject() : "", config.getMaxSubjectLength(), null));
         inputs.add(DialogInput.text("body", wide,
-                JavaDialogFactory.MM.deserialize("<gray>Isi Pesan</gray>"),
+                JavaDialogFactory.MM.deserialize("<gray>Message Body</gray>"),
                 true, draft.getBody() != null ? draft.getBody() : "", config.getMaxBodyLength(),
                 TextDialogInput.MultilineOptions.create(6, 95)));
 
         if (canAttach && draft.getItems().isEmpty()) {
             inputs.add(DialogInput.bool("attach_hand",
-                    JavaDialogFactory.MM.deserialize("<gold>Lampirkan item di tangan utama</gold>")).initial(false).build());
+                    JavaDialogFactory.MM.deserialize("<gold>Attach item in main hand</gold>")).initial(false).build());
         }
 
         List<ActionButton> actions = new ArrayList<>();
         actions.add(JavaDialogFactory.button(
-                "<gradient:#2ed573:#1e90ff><b>✔ Tinjau & Kirim Surat</b></gradient>",
-                "<gray>Validasi penerima, isi, dan lampiran sebelum dikirim</gray>",
+                "<gradient:#2ed573:#1e90ff><b>✔ Review & Send Mail</b></gradient>",
+                "<gray>Validate recipient, message, and attachments before sending</gray>",
                 wide, plugin, player, (p, view) -> {
                     draft.setRecipient(view.getText("recipient"));
                     draft.setSubject(view.getText("subject"));
@@ -81,7 +81,7 @@ public class JavaComposeDialog {
                     if (attachHand && draft.getItems().isEmpty()) {
                         ItemStack currentHand = p.getInventory().getItemInMainHand();
                         if (currentHand.getType().isAir()) {
-                            messages.send(p, "item-rejected", Map.of("reason", "Tangan utama kamu sedang kosong."));
+                            messages.send(p, "item-rejected", Map.of("reason", "Your main hand is currently empty."));
                             show(p, router, draft);
                             return;
                         }
@@ -102,7 +102,7 @@ public class JavaComposeDialog {
                     if (draft.getRecipient() == null || draft.getRecipient().isBlank()
                             || draft.getSubject() == null || draft.getSubject().isBlank()
                             || draft.getBody() == null || draft.getBody().isBlank()) {
-                        messages.send(p, "invalid-input", Map.of("reason", "Penerima, subjek, dan isi surat wajib diisi."));
+                        messages.send(p, "invalid-input", Map.of("reason", "Recipient, subject, and message body are required."));
                         show(p, router, draft);
                         return;
                     }
@@ -113,8 +113,8 @@ public class JavaComposeDialog {
 
         if (canAttach && maxSlots > 1) {
             actions.add(JavaDialogFactory.button(
-                    "<gold><b>Pilih Multi-Item (Inventory)</b></gold>",
-                    "<gray>Buka inventory picker untuk melampirkan hingga " + maxSlots + " item</gray>",
+                    "<gold><b>Select Multi-Items (Inventory)</b></gold>",
+                    "<gray>Open inventory picker to attach up to " + maxSlots + " item(s)</gray>",
                     wide, plugin, player, (p, view) -> {
                         draft.setRecipient(view.getText("recipient"));
                         draft.setSubject(view.getText("subject"));
@@ -127,13 +127,13 @@ public class JavaComposeDialog {
         }
 
         ActionButton cancel = JavaDialogFactory.button(
-                "<red><b>✕ Batal</b></red>", null, wide, plugin, player,
+                "<red><b>✕ Cancel</b></red>", null, wide, plugin, player,
                 (p, view) -> router.openInbox(p)
         );
 
         DialogBase base = JavaDialogFactory.base(
-                JavaDialogFactory.title("MMAIL", "Tulis Surat"),
-                "Tulis Surat MMail",
+                JavaDialogFactory.title("MMAIL", "Compose Mail"),
+                "Compose MMail",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 List.of(JavaDialogFactory.body(intro.toString(), config)),

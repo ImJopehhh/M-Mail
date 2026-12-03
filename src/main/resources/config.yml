@@ -1,7 +1,7 @@
-# Konfigurasi Utama MMail (Minecraft Mail)
-# ---- Database & Sinkronisasi ----
+# MMail (Minecraft Mail) Configuration
+# ---- Database & Sync ----
 database:
-  # Pilihan tipe: sqlite atau mysql
+  # Supported types: sqlite or mysql
   type: sqlite
   sqlite:
     file: mmail.db
@@ -14,7 +14,7 @@ database:
     use-ssl: false
     pool-size: 10
   sync:
-    # Interval polling database untuk server multi-node (detik, hanya aktif pada mysql)
+    # Database polling interval for multi-server networks (seconds, only active on mysql)
     enabled: false
     poll-interval-seconds: 10
 
@@ -27,10 +27,10 @@ ui:
   inbox:
     page-size: 6
 
-# ---- Notifikasi Toast & Pengingat ----
+# ---- Toast Notifications & Reminders ----
 notifications:
   toast:
-    # Mode: auto (PacketEvents jika tersedia, fallback static-advancement), static-advancement, actionbar
+    # Mode: auto (PacketEvents if installed, fallback static-advancement), static-advancement, actionbar
     mode: auto
     coalesce-seconds: 5
     sound: ENTITY_EXPERIENCE_ORB_PICKUP
@@ -38,13 +38,13 @@ notifications:
     sound-pitch: 1.2
   join-reminder:
     enabled: true
-    # Jeda pasca-login (tick) agar tidak bertabrakan dengan plugin auth seperti MappleAuth
+    # Post-login delay in ticks to avoid colliding with auth plugins such as MappleAuth
     delay-ticks: 100
   periodic-reminder:
     enabled: true
     interval-seconds: 600
 
-# ---- Limitasi & Keamanan Pengiriman ----
+# ---- Sending Limits & Security ----
 limits:
   text:
     max-subject-length: 64
@@ -53,15 +53,15 @@ limits:
     send-cooldown-seconds: 30
   item-attachment:
     enabled: true
-    # Default jumlah slot untuk player biasa (override dengan permission mmail.limit.slots.<n>)
+    # Default item slots for regular players (override with permission mmail.limit.slots.<n>)
     default-max-slots: 1
-    # Batas keras maksimal slot agar UI Dialog dan Inventory GUI tetap aman
+    # Absolute maximum slot cap to keep Dialog UI and Inventory GUI clean and safe
     hard-cap-slots: 9
-    # Batas maksimal ukuran hasil ItemStack.serializeAsBytes() dalam bytes (32 KB)
+    # Maximum ItemStack.serializeAsBytes() size in bytes (32 KB)
     max-item-bytes: 32768
-    # Blokir kontainer berisi item (Shulker Box / Bundle) untuk mencegah book-ban dan infinite vault
+    # Block containers holding nested items (Shulker Box / Bundle) to prevent book-ban and infinite storage
     block-nested-containers: true
-    # Mendukung wildcard '*'
+    # Supports '*' wildcards
     blacklist-materials:
       - SHULKER_BOX
       - "*_SHULKER_BOX"
@@ -90,7 +90,7 @@ limits:
       enabled: false
       per-mail: 0.0
       per-item: 0.0
-  # Kebijakan klaim saat inventory penuh (selalu membatalkan klaim agar item tidak hilang/dicuri)
+  # Claim policy when inventory is full (aborts claim so items stay safe without dropping)
   claim-full-inventory-policy: ABORT_IF_FULL
   expiry-days:
     player: 30
@@ -98,28 +98,28 @@ limits:
     broadcast: 0
     return-expired-to-sender: false
 
-# ---- Template Cepat Surat Staf ----
+# ---- Quick Staff Templates ----
 staff-templates:
   warning_grief:
     category: PUNISHMENT
-    subject: "Peringatan Pelanggaran Griefing"
-    body: "Staf menemukan aktivitas griefing pada area pemain lain. Harap patuhi peraturan server untuk menghindari sanksi lanjutan."
+    subject: "Griefing Rule Warning"
+    body: "Staff observed griefing activity on another player's area. Please follow server rules to avoid further sanctions."
     require-ack: true
     expire-days: 0
   warning_chat:
     category: PUNISHMENT
-    subject: "Peringatan Perilaku & Bahasa Chat"
-    body: "Harap jaga etika berkomunikasi di chat global maupun publik sesuai aturan server."
+    subject: "Chat Conduct Warning"
+    body: "Please maintain respectful communication in public and global chat in accordance with server rules."
     require-ack: true
     expire-days: 0
   notice_official:
     category: STAFF_NOTICE
-    subject: "Pemberitahuan Resmi Staf"
-    body: "Silakan baca informasi resmi dari tim staf server ini dan klik konfirmasi setelah memahami isinya."
+    subject: "Official Staff Notice"
+    body: "Please review this official notice from the server staff team and click confirm once you have read it."
     require-ack: true
     expire-days: 30
 
-# ---- Log Audit ----
+# ---- Audit Log ----
 audit:
   enabled: true
   retention-days: 90

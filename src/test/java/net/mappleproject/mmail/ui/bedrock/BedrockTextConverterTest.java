@@ -8,7 +8,7 @@ class BedrockTextConverterTest {
 
     @Test
     void shouldStripGradientsAndConvertBasicTagsToLegacyCodes() {
-        String input = "<gradient:#f5af19:#e17055><b>MMAIL</b></gradient> <dark_gray>•</dark_gray> <gray>Kotak Masuk</gray>";
+        String input = "<gradient:#f5af19:#e17055><b>MMAIL</b></gradient> <dark_gray>•</dark_gray> <gray>Inbox</gray>";
 
         String converted = BedrockTextConverter.toLegacy(input);
 
@@ -16,20 +16,20 @@ class BedrockTextConverterTest {
         assertFalse(converted.contains("</gradient>"));
         assertFalse(converted.contains("<gray>"));
         assertTrue(converted.contains("MMAIL"));
-        assertTrue(converted.contains("§7Kotak Masuk"));
+        assertTrue(converted.contains("§7Inbox"));
     }
 
     @Test
     void shouldConvertNewlineAndKnownHexColorsWithoutLeavingRawTags() {
-        String input = "<color:#ffa502>»</color> <gray>Pengirim:</gray> <white>Budi</white><newline><red>Penting</red>";
+        String input = "<color:#ffa502>»</color> <gray>From:</gray> <white>Budi</white><newline><red>Important</red>";
 
         String converted = BedrockTextConverter.toLegacy(input);
 
         assertFalse(converted.contains("<"));
         assertFalse(converted.contains(">"));
         assertTrue(converted.contains("§6»"));
-        assertTrue(converted.contains("§7Pengirim:"));
+        assertTrue(converted.contains("§7From:"));
         assertTrue(converted.contains("§fBudi"));
-        assertTrue(converted.contains("\n§cPenting"));
+        assertTrue(converted.contains("\n§cImportant"));
     }
 }

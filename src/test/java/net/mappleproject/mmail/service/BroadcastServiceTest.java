@@ -42,15 +42,15 @@ class BroadcastServiceTest {
                 .category(MailCategory.ADMIN_COMPENSATION)
                 .scope(BroadcastScope.ALL_REGISTERED)
                 .includeFuture(false)
-                .subject("Kompensasi")
-                .body("Maaf gangguan")
+                .subject("Compensation")
+                .body("Sorry for downtime")
                 .build();
 
         long id = service.sendBroadcast(req).join();
 
         assertEquals(7L, id);
         verify(repo).createBroadcast(isNull(), eq("Admin"), eq(MailCategory.ADMIN_COMPENSATION),
-                eq("Kompensasi"), eq("Maaf gangguan"), eq(BroadcastScope.ALL_REGISTERED),
+                eq("Compensation"), eq("Sorry for downtime"), eq(BroadcastScope.ALL_REGISTERED),
                 longThat(ts -> ts > 0L && ts < Long.MAX_VALUE), eq(0L), isNull(), anyList());
     }
 
@@ -67,14 +67,14 @@ class BroadcastServiceTest {
                 .activeDays(14)
                 .includeFuture(true)
                 .subject("Event")
-                .body("Selamat datang!")
+                .body("Welcome!")
                 .build();
 
         long id = service.sendBroadcast(req).join();
 
         assertEquals(8L, id);
         verify(repo).createBroadcast(isNull(), eq("Admin"), eq(MailCategory.ADMIN_BROADCAST),
-                eq("Event"), eq("Selamat datang!"), eq(BroadcastScope.ACTIVE_DAYS),
+                eq("Event"), eq("Welcome!"), eq(BroadcastScope.ACTIVE_DAYS),
                 eq(Long.MAX_VALUE), longThat(ts -> ts > 0L), isNull(), anyList());
     }
 }

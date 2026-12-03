@@ -39,20 +39,20 @@ public class JavaReadDialog {
 
         StringBuilder header = new StringBuilder();
         header.append("<color:#ffa502><b>» ").append(msg.category().label()).append(" «</b></color><newline>");
-        header.append("<color:#ffa502>»</color> <gray>Pengirim:</gray> <yellow>").append(TextSanitizer.escapeMiniMessage(msg.senderName())).append("</yellow><newline>");
-        header.append("<color:#ffa502>»</color> <gray>Waktu:</gray> <white>").append(MailUiHelper.formatFullDate(msg.createdAt())).append("</white><newline>");
-        header.append("<color:#ffa502>»</color> <gray>Subjek:</gray> <white><b>")
+        header.append("<color:#ffa502>»</color> <gray>From:</gray> <yellow>").append(TextSanitizer.escapeMiniMessage(msg.senderName())).append("</yellow><newline>");
+        header.append("<color:#ffa502>»</color> <gray>Sent:</gray> <white>").append(MailUiHelper.formatFullDate(msg.createdAt())).append("</white><newline>");
+        header.append("<color:#ffa502>»</color> <gray>Subject:</gray> <white><b>")
                 .append(trustedFormatting ? msg.subject() : TextSanitizer.escapeMiniMessage(msg.subject())).append("</b></white><newline>");
         if (msg.requiresAck()) {
-            header.append("<color:#ffa502>»</color> <gray>Status Konfirmasi:</gray> ")
-                    .append(msg.isAcknowledged() ? "<green>Sudah Dikonfirmasi</green>" : "<red><b>Menunggu Konfirmasi Anda</b></red>")
+            header.append("<color:#ffa502>»</color> <gray>Confirmation:</gray> ")
+                    .append(msg.isAcknowledged() ? "<green>Acknowledged</green>" : "<red><b>Awaiting Your Acknowledgement</b></red>")
                     .append("<newline>");
         }
         header.append("<dark_gray><st>--------------------------------</st></dark_gray><newline>");
         header.append("<white>").append(trustedFormatting ? msg.body() : TextSanitizer.escapeMiniMessage(msg.body())).append("</white>");
 
         if (!msg.attachments().isEmpty()) {
-            header.append("<newline><newline><gold><b>» LAMPIRAN ITEM (Arahkan kursor untuk lihat detail asli):</b></gold>");
+            header.append("<newline><newline><gold><b>» ATTACHED ITEMS (Hover over icons for full details):</b></gold>");
         }
 
         List<DialogBody> bodies = new ArrayList<>();
@@ -60,7 +60,7 @@ public class JavaReadDialog {
 
         for (MailAttachment att : msg.attachments()) {
             ItemStack item = ItemSerializer.deserializeAttachment(att);
-            String stateText = att.isClaimed() ? "<green>[Sudah Diklaim]</green>" : "<gold>[Siap Diklaim]</gold>";
+            String stateText = att.isClaimed() ? "<green>[Claimed]</green>" : "<gold>[Ready to Claim]</gold>";
             PlainMessageDialogBody desc = DialogBody.plainMessage(
                     JavaDialogFactory.MM.deserialize("<white><b>" + TextSanitizer.escapeMiniMessage(att.displayNamePlain())
                             + "</b></white> <gray>x" + att.amount() + "</gray> " + stateText),
@@ -78,8 +78,8 @@ public class JavaReadDialog {
         List<ActionButton> actions = new ArrayList<>();
         if (msg.hasUnclaimedItems()) {
             actions.add(JavaDialogFactory.button(
-                    "<gradient:#2ed573:#1e90ff><b>✔ Klaim Semua Item (" + msg.unclaimedCount() + ")</b></gradient>",
-                    "<gray>Pastikan inventory cukup; jika penuh klaim akan dibatalkan otomatis demi keamanan</gray>",
+                    "<gradient:#2ed573:#1e90ff><b>✔ Claim All Items (" + msg.unclaimedCount() + ")</b></gradient>",
+                    "<gray>Ensure you have enough free inventory slots; otherwise claiming aborts safely</gray>",
                     wide, plugin, player,
                     (p, view) -> router.claimAndRefresh(p, msg.id(), msg.broadcast(), returnFilter, returnSearch, returnPage)
             ));
@@ -87,8 +87,8 @@ public class JavaReadDialog {
 
         if (msg.requiresAck() && !msg.isAcknowledged()) {
             actions.add(JavaDialogFactory.button(
-                    "<gold><b>✔ Saya Mengerti & Konfirmasi</b></gold>",
-                    "<gray>Wajib dikonfirmasi untuk menandai bahwa surat staf telah dibaca</gray>",
+                    "<gold><b>✔ I Understand & Acknowledge</b></gold>",
+                    "<gray>Required to confirm that you have read this official staff notice</gray>",
                     wide, plugin, player,
                     (p, view) -> router.acknowledgeAndRefresh(p, msg.id(), returnFilter, returnSearch, returnPage)
             ));
@@ -96,8 +96,8 @@ public class JavaReadDialog {
 
         if (msg.category() == MailCategory.PLAYER) {
             actions.add(JavaDialogFactory.button(
-                    "<aqua><b>↩ Balas Surat</b></aqua>",
-                    "<gray>Kirim balasan ke " + TextSanitizer.escapeMiniMessage(msg.senderName()) + "</gray>",
+                    "<aqua><b>↩ Reply</b></aqua>",
+                    "<gray>Send a reply to " + TextSanitizer.escapeMiniMessage(msg.senderName()) + "</gray>",
                     half, plugin, player,
                     (p, view) -> router.openCompose(p, msg.senderName())
             ));
@@ -105,18 +105,18 @@ public class JavaReadDialog {
 
         if (msg.canDeleteByRecipient()) {
             actions.add(JavaDialogFactory.button(
-                    "<red><b>Hapus Surat</b></red>",
-                    "<gray>Menghapus surat dari kotak masukmu</gray>",
+                    "<red><b>Delete Mail</b></red>",
+                    "<gray>Removes this mail from your inbox</gray>",
                     msg.category() == MailCategory.PLAYER ? half : wide,
                     plugin, player,
                     (p, view) -> router.confirmDelete(p, msg, returnFilter, returnSearch, returnPage)
             ));
         } else {
             String lockReason = msg.hasUnclaimedItems()
-                    ? "Klaim seluruh item terlebih dahulu"
-                    : "Konfirmasi surat staf terlebih dahulu";
+                    ? "Claim all attached items first"
+                    : "Acknowledge this staff notice first";
             actions.add(JavaDialogFactory.button(
-                    "<dark_gray><b>[Terkunci] Hapus</b></dark_gray>",
+                    "<dark_gray><b>[Locked] Delete</b></dark_gray>",
                     "<red>" + lockReason + "</red>",
                     msg.category() == MailCategory.PLAYER ? half : wide,
                     plugin, player,
@@ -125,13 +125,13 @@ public class JavaReadDialog {
         }
 
         ActionButton backBtn = JavaDialogFactory.button(
-                "<gray><b>« Kembali ke Kotak Masuk</b></gray>", null, wide, plugin, player,
+                "<gray><b>« Back to Inbox</b></gray>", null, wide, plugin, player,
                 (p, view) -> router.openInbox(p, returnFilter, returnSearch, returnPage)
         );
 
         DialogBase base = JavaDialogFactory.base(
-                JavaDialogFactory.title("MMAIL", "Baca Surat #" + msg.id()),
-                "Baca Surat MMail",
+                JavaDialogFactory.title("MMAIL", "Read Mail #" + msg.id()),
+                "Read Mail",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 bodies,

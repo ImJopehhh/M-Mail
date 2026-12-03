@@ -96,7 +96,7 @@ class ItemValidatorTest {
                 1024,
                 false,
                 List.of(),
-                List.of("Item ini [SOULBOUND] milikmu"),
+                List.of("This item is [SOULBOUND] to you"),
                 false,
                 false,
                 defaultRules()

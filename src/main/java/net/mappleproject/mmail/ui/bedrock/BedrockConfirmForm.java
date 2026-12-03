@@ -28,7 +28,7 @@ public class BedrockConfirmForm {
                      Runnable onConfirm, Runnable onCancel) {
         StringBuilder content = new StringBuilder(BedrockTextConverter.toLegacy(summaryMiniOrText));
         if (previewItems != null && !previewItems.isEmpty()) {
-            content.append("\n\n§6§l[ ITEM DILAMPIRKAN ]§r");
+            content.append("\n\n§6§l[ ATTACHED ITEMS ]§r");
             for (ItemStack item : previewItems) {
                 if (item != null && !item.getType().isAir()) {
                     content.append("\n§e» §f").append(BedrockTextConverter.toLegacy(ItemSerializer.extractPlainDisplayName(item)))
@@ -38,10 +38,10 @@ public class BedrockConfirmForm {
         }
 
         ModalForm form = ModalForm.builder()
-                .title(messages.formatBedrock("bedrock.confirm-title", "§8» §6§lKONFIRMASI§r", Map.of()))
+                .title(messages.formatBedrock("bedrock.confirm-title", "§8» §6§lCONFIRMATION§r", Map.of()))
                 .content(content.toString())
-                .button1("§a§lYa, Lanjutkan§r")
-                .button2("§c§lBatal§r")
+                .button1("§a§lYes, Proceed§r")
+                .button2("§c§lCancel§r")
                 .validResultHandler(response -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (!player.isOnline()) {
                         return;

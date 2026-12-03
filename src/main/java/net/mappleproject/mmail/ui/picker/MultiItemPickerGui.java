@@ -88,32 +88,32 @@ public class MultiItemPickerGui implements Listener {
         PickerHolder holder = new PickerHolder(player.getUniqueId(), session, clampedSlots,
                 bypassLimits, bypassBlacklist, onComplete, onCancel);
 
-        Component title = MM.deserialize("<gradient:#f5af19:#e17055><b>MMAIL</b></gradient> <dark_gray>•</dark_gray> <gray>Pilih Lampiran (" + clampedSlots + " Slot)</gray>");
+        Component title = MM.deserialize("<gradient:#f5af19:#e17055><b>MMAIL</b></gradient> <dark_gray>•</dark_gray> <gray>Select Attachments (" + clampedSlots + " Slot(s))</gray>");
         Inventory inv = Bukkit.createInventory(holder, SIZE, title);
         holder.inventory = inv;
 
-        ItemStack blocker = createButton(Material.GRAY_STAINED_GLASS_PANE, "<dark_gray>Slot Terkunci</dark_gray>", List.of());
+        ItemStack blocker = createButton(Material.GRAY_STAINED_GLASS_PANE, "<dark_gray>Locked Slot</dark_gray>", List.of());
         for (int i = clampedSlots; i < SIZE; i++) {
             inv.setItem(i, blocker);
         }
 
         inv.setItem(SAVE_SLOT, createButton(
                 Material.LIME_CONCRETE,
-                "<green><b>✔ Simpan Lampiran & Lanjut</b></green>",
-                List.of("<gray>Item tetap aman di inventorymu sampai konfirmasi akhir.</gray>")
+                "<green><b>✔ Save Attachments & Continue</b></green>",
+                List.of("<gray>Items remain safely in your inventory until final confirmation.</gray>")
         ));
         inv.setItem(INFO_SLOT, createButton(
                 Material.PAPER,
-                "<gold><b>» Informasi Batas Item</b></gold>",
+                "<gold><b>» Attachment Limits</b></gold>",
                 List.of(
-                        "<color:#ffa502>»</color> <gray>Maks Slot:</gray> <white>" + clampedSlots + "</white>",
-                        "<color:#ffa502>»</color> <gray>Maks Ukuran:</gray> <white>" + config.getItemRules().maxItemBytes() + " B</white>"
+                        "<color:#ffa502>»</color> <gray>Max Slots:</gray> <white>" + clampedSlots + "</white>",
+                        "<color:#ffa502>»</color> <gray>Max Item Size:</gray> <white>" + config.getItemRules().maxItemBytes() + " B</white>"
                 )
         ));
         inv.setItem(CANCEL_SLOT, createButton(
                 Material.RED_CONCRETE,
-                "<red><b>✕ Batal & Kembalikan</b></red>",
-                List.of("<gray>Batalkan pemilihan lampiran.</gray>")
+                "<red><b>✕ Cancel & Return</b></red>",
+                List.of("<gray>Cancel item attachment selection.</gray>")
         ));
 
         session.setPickerOpen(true);

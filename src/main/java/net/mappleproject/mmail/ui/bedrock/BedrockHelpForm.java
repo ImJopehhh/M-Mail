@@ -27,19 +27,19 @@ public class BedrockHelpForm {
 
     public void show(Player player, MailUIRouter router) {
         int slots = config.resolveMaxSlots(player);
-        String content = "§6§l[ PANDUAN & ATURAN MMAIL ]§r\n"
-                + "§e» §7/mail: §fMembuka kotak masuk & menulis surat§r\n"
-                + "§e» §7/mail send <pemain> <subjek> | <pesan>: §fKirim cepat§r\n"
-                + "§e» §7/mail sent: §fLacak status baca & klaim§r\n\n"
-                + "§6§l[ KEAMANAN & LIMITASI ]§r\n"
-                + "§e» §7Batas Slot Kamu: §f" + slots + " slot per surat§r\n"
-                + "§e» §7Klaim Aman: §fJika inventory penuh, klaim dibatalkan otomatis§r\n"
-                + "§e» §7Surat Staf: §fSurat sanksi wajib dikonfirmasi sebelum dihapus§r";
+        String content = "§6§l[ MMAIL GUIDE & RULES ]§r\n"
+                + "§e» §7/mail: §fOpen your inbox and compose mail§r\n"
+                + "§e» §7/mail send <player> <subject> | <message>: §fQuick send§r\n"
+                + "§e» §7/mail sent: §fTrack read and claim status§r\n\n"
+                + "§6§l[ SAFETY & LIMITS ]§r\n"
+                + "§e» §7Your Slot Limit: §f" + slots + " slot(s) per mail§r\n"
+                + "§e» §7Safe Claim: §fIf your inventory is full, claiming aborts safely§r\n"
+                + "§e» §7Staff Notices: §fOfficial notices require confirmation before deletion§r";
 
         SimpleForm form = SimpleForm.builder()
-                .title(messages.formatBedrock("bedrock.help-title", "§8» §6§lMMAIL §8• §7Bantuan§r", Map.of()))
+                .title(messages.formatBedrock("bedrock.help-title", "§8» §6§lMMAIL §8• §7Help & Rules§r", Map.of()))
                 .content(content)
-                .button("§7« Kembali ke Kotak Masuk§r")
+                .button("§7« Back to Inbox§r")
                 .validResultHandler(response -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (player.isOnline()) {
                         router.openInbox(player);

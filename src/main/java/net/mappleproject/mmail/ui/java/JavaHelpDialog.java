@@ -24,24 +24,24 @@ public class JavaHelpDialog {
         int wide = config.getButtonWide();
         int slots = config.resolveMaxSlots(player);
 
-        String body = "<color:#ffa502><b>» PANDUAN & ATURAN MMAIL «</b></color><newline>"
-                + "<color:#ffa502>»</color> <gray>/mail:</gray> <white>Membuka kotak masuk & menulis surat</white><newline>"
-                + "<color:#ffa502>»</color> <gray>/mail send <pemain> <subjek> | <pesan>:</gray> <white>Kirim surat cepat via chat</white><newline>"
-                + "<color:#ffa502>»</color> <gray>/mail sent:</gray> <white>Lacak status baca & klaim surat terkirim</white><newline><newline>"
-                + "<color:#ffa502><b>» KEAMANAN & LIMITASI ITEM «</b></color><newline>"
-                + "<color:#ffa502>»</color> <gray>Batas Slot Kamu:</gray> <white>" + slots + " slot per surat</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Hover Item:</gray> <white>Arahkan kursor ke ikon item saat membaca surat untuk melihat nama, lore, atribut, dan tekstur asli 100% utuh</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Klaim Aman:</gray> <white>Jika inventory penuh, klaim dibatalkan otomatis agar item tidak hilang</white><newline>"
-                + "<color:#ffa502>»</color> <gray>Surat Staf:</gray> <white>Surat sanksi/resmi wajib dikonfirmasi sebelum bisa dihapus</white>";
+        String body = "<color:#ffa502><b>» MMAIL GUIDE & RULES «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>/mail:</gray> <white>Open your inbox and compose mail</white><newline>"
+                + "<color:#ffa502>»</color> <gray>/mail send <player> <subject> | <message>:</gray> <white>Quick send via chat</white><newline>"
+                + "<color:#ffa502>»</color> <gray>/mail sent:</gray> <white>Track read and claim status of sent mail</white><newline><newline>"
+                + "<color:#ffa502><b>» SAFETY & ITEM LIMITS «</b></color><newline>"
+                + "<color:#ffa502>»</color> <gray>Your Slot Limit:</gray> <white>" + slots + " slot(s) per mail</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Hover Preview:</gray> <white>Hover over attached item icons when reading mail to inspect their exact name, lore, attributes, and custom textures</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Safe Claim:</gray> <white>If your inventory is full, claiming is aborted automatically so items never drop or vanish</white><newline>"
+                + "<color:#ffa502>»</color> <gray>Staff Notices:</gray> <white>Official or sanction notices must be acknowledged before deletion</white>";
 
         ActionButton back = JavaDialogFactory.button(
-                "<gray><b>« Kembali ke Kotak Masuk</b></gray>", null, wide, plugin, player,
+                "<gray><b>« Back to Inbox</b></gray>", null, wide, plugin, player,
                 (p, view) -> router.openInbox(p)
         );
 
         DialogBase base = JavaDialogFactory.base(
-                JavaDialogFactory.title("MMAIL", "Bantuan & Aturan"),
-                "Bantuan MMail",
+                JavaDialogFactory.title("MMAIL", "Help & Rules"),
+                "MMail Help",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 List.of(JavaDialogFactory.body(body, config)),

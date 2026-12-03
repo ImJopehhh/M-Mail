@@ -1,11 +1,11 @@
 package net.mappleproject.mmail.model;
 
 public enum MailCategory {
-    PLAYER("SURAT PEMAIN", false),
-    STAFF_NOTICE("SURAT RESMI STAF", false),
-    PUNISHMENT("SURAT SANKSI STAF", true),
-    ADMIN_BROADCAST("PENGUMUMAN SERVER", false),
-    ADMIN_COMPENSATION("KOMPENSASI SERVER", false);
+    PLAYER("PLAYER MAIL", false),
+    STAFF_NOTICE("OFFICIAL STAFF NOTICE", false),
+    PUNISHMENT("STAFF SANCTION NOTICE", true),
+    ADMIN_BROADCAST("SERVER ANNOUNCEMENT", false),
+    ADMIN_COMPENSATION("SERVER COMPENSATION", false);
 
     private final String label;
     private final boolean defaultRequiresAck;

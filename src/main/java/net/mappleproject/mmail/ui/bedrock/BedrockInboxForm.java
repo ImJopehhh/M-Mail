@@ -38,63 +38,63 @@ public class BedrockInboxForm {
                      int page,
                      boolean hasNextPage) {
         StringBuilder content = new StringBuilder();
-        content.append("§6§l[ KOTAK MASUK PEMAIN ]§r\n");
-        content.append("§e» §7Belum Dibaca: §f§l").append(counts.unreadCount()).append("§r\n");
-        content.append("§e» §7Item Menunggu: §6§l").append(counts.unclaimedCount()).append("§r\n");
-        content.append("§e» §7Halaman: §f").append(page + 1).append(" §8| §7Filter: §e").append(activeFilter.displayName()).append("§r\n");
+        content.append("§6§l[ PLAYER INBOX ]§r\n");
+        content.append("§e» §7Unread: §f§l").append(counts.unreadCount()).append("§r\n");
+        content.append("§e» §7Pending Items: §6§l").append(counts.unclaimedCount()).append("§r\n");
+        content.append("§e» §7Page: §f").append(page + 1).append(" §8| §7Filter: §e").append(activeFilter.displayName()).append("§r\n");
         if (searchQuery != null && !searchQuery.isBlank()) {
-            content.append("§e» §7Cari: §f").append(BedrockTextConverter.toLegacy(searchQuery)).append("§r\n");
+            content.append("§e» §7Search: §f").append(BedrockTextConverter.toLegacy(searchQuery)).append("§r\n");
         }
         if (counts.pendingAckCount() > 0) {
-            content.append("\n§c§l! Kamu memiliki ").append(counts.pendingAckCount()).append(" surat staf menunggu konfirmasi!§r\n");
+            content.append("\n§c§l! You have ").append(counts.pendingAckCount()).append(" staff notice(s) awaiting confirmation!§r\n");
         }
         if (pageItems.isEmpty()) {
-            content.append("\n§8Tidak ada surat pada halaman ini.§r\n");
+            content.append("\n§8No mail found on this page.§r\n");
         }
 
         SimpleForm.Builder form = SimpleForm.builder()
-                .title(messages.formatBedrock("bedrock.inbox-title", "§8» §6§lMMAIL §8• §7Kotak Masuk§r", Map.of()))
+                .title(messages.formatBedrock("bedrock.inbox-title", "§8» §6§lMMAIL §8• §7Inbox§r", Map.of()))
                 .content(content.toString());
 
         List<Runnable> actions = new ArrayList<>();
 
         if (player.hasPermission("mmail.send")) {
-            form.button("§a§lTulis Surat Baru§r\n§7Kirim pesan atau item§r");
+            form.button("§a§lCompose New Mail§r\n§7Send a message or item§r");
             actions.add(() -> router.openCompose(player, null));
         }
 
-        form.button("§e§lFilter & Cari Surat§r\n§7Filter aktif: " + activeFilter.displayName() + "§r");
+        form.button("§e§lFilter & Search Mail§r\n§7Active filter: " + activeFilter.displayName() + "§r");
         actions.add(() -> showFilterForm(player, router, activeFilter, searchQuery));
 
         for (MailMessage msg : pageItems) {
             String badge = MailUiHelper.statusBadgeBedrock(msg);
             String subj = BedrockTextConverter.toLegacy(MailUiHelper.previewSnippet(msg.subject(), 20));
             String sender = BedrockTextConverter.toLegacy(msg.senderName());
-            form.button(badge + " §f" + subj + "§r\n§7Dari: " + sender + " • " + MailUiHelper.formatTime(msg.createdAt()) + "§r");
+            form.button(badge + " §f" + subj + "§r\n§7From: " + sender + " • " + MailUiHelper.formatTime(msg.createdAt()) + "§r");
             actions.add(() -> router.openRead(player, msg.id(), msg.broadcast(), activeFilter, searchQuery, page));
         }
 
         if (page > 0) {
-            form.button("§6§l« Halaman Sebelumnya§r");
+            form.button("§6§l« Previous Page§r");
             actions.add(() -> router.openInbox(player, activeFilter, searchQuery, page - 1));
         }
         if (hasNextPage) {
-            form.button("§6§lHalaman Berikutnya »§r");
+            form.button("§6§lNext Page »§r");
             actions.add(() -> router.openInbox(player, activeFilter, searchQuery, page + 1));
         }
 
-        form.button("§b§lRiwayat Terkirim (Sent Box)§r\n§7Lacak status baca & klaim§r");
+        form.button("§b§lSent Box§r\n§7Track read & claim status§r");
         actions.add(() -> router.openSentBox(player, 0));
 
         if (counts.unreadCount() > 0) {
-            form.button("§a§lTandai Semua Dibaca§r");
+            form.button("§a§lMark All as Read§r");
             actions.add(() -> router.markAllReadAndRefresh(player, activeFilter, searchQuery, page));
         }
 
-        form.button("§7Bantuan & Aturan§r");
+        form.button("§7Help & Rules§r");
         actions.add(() -> router.openHelp(player));
 
-        form.button("§c§l[ Tutup ]§r");
+        form.button("§c§l[ Close ]§r");
         actions.add(() -> {});
 
         form.validResultHandler(response -> {
@@ -116,9 +116,9 @@ public class BedrockInboxForm {
         int initialIdx = currentFilter.ordinal();
 
         CustomForm form = CustomForm.builder()
-                .title("§8» §6§lMMAIL §8• §7Filter & Cari§r")
-                .dropdown("§7Pilih Kategori Filter", filterLabels, initialIdx)
-                .input("§7Cari Pengirim atau Subjek", "Kosongkan untuk semua", currentQuery != null ? currentQuery : "")
+                .title("§8» §6§lMMAIL §8• §7Filter & Search§r")
+                .dropdown("§7Filter Category", filterLabels, initialIdx)
+                .input("§7Search Sender or Subject", "Leave blank for all", currentQuery != null ? currentQuery : "")
                 .validResultHandler(response -> {
                     int filterIndex = response.asDropdown(0);
                     String query = response.asInput(1);

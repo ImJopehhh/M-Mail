@@ -161,14 +161,14 @@ public final class MMailPlugin extends JavaPlugin implements MMailAPI {
         }
         StaticAdvancementToastBackend staticBackend = new StaticAdvancementToastBackend(this);
         staticBackend.registerStaticPool(
-                messageManager.raw("toast.player-title", "Surat Baru (/mail)"),
-                messageManager.raw("toast.player-desc", "Buka kotak masuk"),
-                messageManager.raw("toast.staff-title", "Surat Resmi Staf (/mail)"),
-                messageManager.raw("toast.staff-desc", "Segera baca dan konfirmasi"),
-                messageManager.raw("toast.broadcast-title", "Kompensasi Server (/mail)"),
-                messageManager.raw("toast.broadcast-desc", "Cek kotak masuk"),
-                messageManager.raw("toast.reminder-title", "Ada Surat Belum Dibaca"),
-                messageManager.raw("toast.reminder-desc", "Ketik /mail untuk membuka")
+                messageManager.raw("toast.player-title", "New Mail (/mail)"),
+                messageManager.raw("toast.player-desc", "Open your inbox to read"),
+                messageManager.raw("toast.staff-title", "Official Staff Notice (/mail)"),
+                messageManager.raw("toast.staff-desc", "Read and acknowledge notice"),
+                messageManager.raw("toast.broadcast-title", "Server Compensation (/mail)"),
+                messageManager.raw("toast.broadcast-desc", "Check inbox for items or news"),
+                messageManager.raw("toast.reminder-title", "Unread Mail Waiting"),
+                messageManager.raw("toast.reminder-desc", "Run /mail to open inbox")
         );
         return staticBackend;
     }

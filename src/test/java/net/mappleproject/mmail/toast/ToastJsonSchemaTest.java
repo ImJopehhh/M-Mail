@@ -12,8 +12,8 @@ class ToastJsonSchemaTest {
     void shouldBuildValidPaper121AdvancementJson() {
         String json = StaticAdvancementToastBackend.buildAdvancementJson(
                 "minecraft:writable_book",
-                "Surat Baru (/mail)",
-                "Buka kotak masuk",
+                "New Mail (/mail)",
+                "Open your inbox",
                 "task"
         );
 

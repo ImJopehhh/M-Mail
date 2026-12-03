@@ -33,16 +33,16 @@ public final class MailUiHelper {
     public static String formatTime(long epochMillis) {
         long diffSec = Math.max(0L, (System.currentTimeMillis() - epochMillis) / 1000L);
         if (diffSec < 60) {
-            return "Baru saja";
+            return "Just now";
         }
         if (diffSec < 3600) {
-            return (diffSec / 60) + "m lalu";
+            return (diffSec / 60) + "m ago";
         }
         if (diffSec < 86_400) {
-            return (diffSec / 3600) + "j lalu";
+            return (diffSec / 3600) + "h ago";
         }
         if (diffSec < 604_800) {
-            return (diffSec / 86_400) + "h lalu";
+            return (diffSec / 86_400) + "d ago";
         }
         return DATE_FORMAT.format(Instant.ofEpochMilli(epochMillis));
     }
@@ -61,26 +61,26 @@ public final class MailUiHelper {
 
     public static String statusBadgeJava(MailMessage msg) {
         if (msg.requiresAck() && !msg.isAcknowledged()) {
-            return "<red><b>[⚠ KONFIRMASI]</b></red>";
+            return "<red><b>[! CONFIRM]</b></red>";
         }
         if (msg.hasUnclaimedItems()) {
             return "<gold><b>[★ ITEM]</b></gold>";
         }
         if (!msg.read()) {
-            return "<green><b>[● BARU]</b></green>";
+            return "<green><b>[● NEW]</b></green>";
         }
         return "<gray>[✓]</gray>";
     }
 
     public static String statusBadgeBedrock(MailMessage msg) {
         if (msg.requiresAck() && !msg.isAcknowledged()) {
-            return "§c§l[! KONFIRMASI]§r";
+            return "§c§l[! CONFIRM]§r";
         }
         if (msg.hasUnclaimedItems()) {
             return "§6§l[* ITEM]§r";
         }
         if (!msg.read()) {
-            return "§a§l[BARU]§r";
+            return "§a§l[NEW]§r";
         }
         return "§7[✓]§r";
     }
@@ -188,7 +188,7 @@ public final class MailUiHelper {
             case MAILBOX_FULL -> messages.send(player, "recipient-mailbox-full", Map.of("target", targetName));
             case INSUFFICIENT_FUNDS -> messages.send(player, "insufficient-funds", Map.of("cost", result.detail()));
             case ITEM_REJECTED -> messages.send(player, "item-rejected", Map.of("reason", result.detail()));
-            case CANCELLED_BY_EVENT -> messages.send(player, "invalid-input", Map.of("reason", "Pengiriman dibatalkan oleh sistem/plugin."));
+            case CANCELLED_BY_EVENT -> messages.send(player, "invalid-input", Map.of("reason", "Delivery was cancelled by another system or plugin."));
             case DATABASE_ERROR -> messages.send(player, "db-error");
         }
     }

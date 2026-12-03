@@ -53,19 +53,19 @@ public class JavaConfirmDialog {
         }
 
         ActionButton yesBtn = JavaDialogFactory.button(
-                "<green><b>✔ Ya, Lanjutkan</b></green>",
-                "<gray>Eksekusi aksi ini sekarang</gray>",
+                "<green><b>✔ Yes, Proceed</b></green>",
+                "<gray>Confirm and execute this action</gray>",
                 half, plugin, player, (p, view) -> onConfirm.run()
         );
         ActionButton noBtn = JavaDialogFactory.button(
-                "<red><b>✕ Batal</b></red>",
-                "<gray>Batalkan dan kembali</gray>",
+                "<red><b>✕ Cancel</b></red>",
+                "<gray>Cancel and go back</gray>",
                 half, plugin, player, (p, view) -> onCancel.run()
         );
 
         DialogBase base = JavaDialogFactory.base(
                 JavaDialogFactory.title("MMAIL", subtitle),
-                "Konfirmasi MMail",
+                "MMail Confirmation",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 bodies,

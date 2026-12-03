@@ -54,7 +54,7 @@ public class NotificationService {
                 return;
             }
             messages.sendRaw(recipient, "messages.new-mail-chat-alert",
-                    "<color:#ffa502>»</color> <gold>Surat Baru:</gold> <white>{subject}</white> <gray>dari</gray> <yellow>{sender}</yellow>",
+                    "<color:#ffa502>»</color> <gold>New Mail:</gold> <white>{subject}</white> <gray>from</gray> <yellow>{sender}</yellow>",
                     Map.of("sender", senderName, "subject", subject));
 
             playNotificationSound(recipient);
@@ -73,13 +73,13 @@ public class NotificationService {
                     state.queuedCount = 0;
                     state.lastToastAtMs = now;
                     if (extra > 0) {
-                        title = (extra + 1) + " Surat Baru (/mail)";
-                        desc = "Terakhir dari " + senderName;
+                        title = (extra + 1) + " New Mails (/mail)";
+                        desc = "Latest from " + senderName;
                     } else {
                         title = switch (category) {
-                            case STAFF_NOTICE, PUNISHMENT -> "Surat Resmi: " + truncate(subject, 24);
-                            case ADMIN_BROADCAST, ADMIN_COMPENSATION -> "Info Server: " + truncate(subject, 24);
-                            case PLAYER -> "Surat dari " + senderName;
+                            case STAFF_NOTICE, PUNISHMENT -> "Staff Notice: " + truncate(subject, 24);
+                            case ADMIN_BROADCAST, ADMIN_COMPENSATION -> "Server Info: " + truncate(subject, 24);
+                            case PLAYER -> "Mail from " + senderName;
                         };
                         desc = truncate(subject, 36);
                     }
@@ -121,7 +121,7 @@ public class NotificationService {
             return;
         }
         messages.sendRaw(player, "messages.join-reminder-chat",
-                "<color:#ffa502>»</color> <gold>Pengingat Surat:</gold> <gray>{unread} belum dibaca, {unclaimed} item.</gray>",
+                "<color:#ffa502>»</color> <gold>Mail Reminder:</gold> <gray>{unread} unread, {unclaimed} item(s).</gray>",
                 Map.of("unread", String.valueOf(unread), "unclaimed", String.valueOf(unclaimed)));
 
         if (toastBackend != null) {
@@ -129,11 +129,11 @@ public class NotificationService {
                     ? ToastBackend.ToastStyle.STAFF_OFFICIAL
                     : ToastBackend.ToastStyle.UNREAD_REMINDER;
             String title = pendingAck > 0
-                    ? pendingAck + " Surat Staf Menunggu!"
-                    : unread + " Surat Belum Dibaca";
+                    ? pendingAck + " Staff Notice(s) Waiting!"
+                    : unread + " Unread Mail(s)";
             String desc = unclaimed > 0
-                    ? unclaimed + " item menunggu di /mail"
-                    : "Buka /mail untuk membaca";
+                    ? unclaimed + " item(s) waiting in /mail"
+                    : "Open /mail to read";
             toastBackend.sendToast(player, style, title, desc, pendingAck > 0 ? "minecraft:shield" : "minecraft:paper");
         }
         playNotificationSound(player);

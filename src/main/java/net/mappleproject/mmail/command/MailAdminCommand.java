@@ -140,7 +140,7 @@ public class MailAdminCommand implements CommandExecutor, TabCompleter {
         }
         String combined = raw.toString().trim();
         int pipe = combined.indexOf('|');
-        String subject = pipe > 0 ? combined.substring(0, pipe).trim() : "Pengumuman Server";
+        String subject = pipe > 0 ? combined.substring(0, pipe).trim() : "Server Announcement";
         String body = pipe > 0 ? combined.substring(pipe + 1).trim() : combined;
 
         List<ItemStack> items = new ArrayList<>();
@@ -188,7 +188,7 @@ public class MailAdminCommand implements CommandExecutor, TabCompleter {
         }
         String combined = raw.toString().trim();
         int pipe = combined.indexOf('|');
-        String subject = pipe > 0 ? combined.substring(0, pipe).trim() : "Pesan Admin";
+        String subject = pipe > 0 ? combined.substring(0, pipe).trim() : "Admin Mail";
         String body = pipe > 0 ? combined.substring(pipe + 1).trim() : combined;
 
         List<ItemStack> items = new ArrayList<>();
@@ -221,7 +221,7 @@ public class MailAdminCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleImportUsers(CommandSender sender) {
-        ChatUI.send(sender, "<color:#ffa502>»</color> <gray>Memulai impor pemain offline secara async...</gray>");
+        ChatUI.send(sender, "<color:#ffa502>»</color> <gray>Starting async import of registered offline players...</gray>");
         CompletableFuture.runAsync(() -> {
             OfflinePlayer[] all = Bukkit.getOfflinePlayers();
             int imported = 0;
@@ -236,15 +236,15 @@ public class MailAdminCommand implements CommandExecutor, TabCompleter {
             }
             int finalCount = imported;
             Bukkit.getScheduler().runTask(plugin, () ->
-                    ChatUI.send(sender, "<color:#ffa502>»</color> <green>SUKSES:</green> <gray>Berhasil sinkronisasi <white>" + finalCount + "</white> akun terdaftar.</gray>"));
+                    ChatUI.send(sender, "<color:#ffa502>»</color> <green>SUCCESS:</green> <gray>Synced <white>" + finalCount + "</white> registered account(s).</gray>"));
         });
     }
 
     private void sendUsage(CommandSender sender) {
-        ChatUI.sendHeader(sender, "MMAIL ADMIN", "Perintah Administrasi");
-        ChatUI.sendBullet(sender, "<white>/mailadmin</white> <dark_gray>-</dark_gray> <gray>Buka Portal Admin GUI</gray>");
-        ChatUI.sendBullet(sender, "<white>/mailadmin broadcast <ALL_REGISTERED|ONLINE_NOW|ACTIVE_DAYS> <subjek> | <isi> [--hand] [--include-future]</white>");
-        ChatUI.sendBullet(sender, "<white>/mailadmin send <target> <subjek> | <isi> [--hand] [--ack]</white>");
+        ChatUI.sendHeader(sender, "MMAIL ADMIN", "Administrative Commands");
+        ChatUI.sendBullet(sender, "<white>/mailadmin</white> <dark_gray>-</dark_gray> <gray>Open Admin Portal GUI</gray>");
+        ChatUI.sendBullet(sender, "<white>/mailadmin broadcast <ALL_REGISTERED|ONLINE_NOW|ACTIVE_DAYS> <subject> | <body> [--hand] [--include-future]</white>");
+        ChatUI.sendBullet(sender, "<white>/mailadmin send <target> <subject> | <body> [--hand] [--ack]</white>");
         ChatUI.sendBullet(sender, "<white>/mailadmin inspect <target></white> | <white>/mailadmin audit</white> | <white>/mailadmin importusers</white> | <white>/mailadmin reload</white>");
         ChatUI.sendFooter(sender);
     }

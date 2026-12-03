@@ -78,7 +78,7 @@ public class MailService {
         String body = TextSanitizer.sanitizeBody(req.body(), req.allowFormatting(), config.getMaxBodyLength(), config.getMaxBodyLines());
 
         if (subject.isBlank() || body.isBlank()) {
-            return CompletableFuture.completedFuture(MailSendResult.failure(MailSendResult.Status.INVALID_INPUT, "Subjek dan isi surat wajib diisi."));
+            return CompletableFuture.completedFuture(MailSendResult.failure(MailSendResult.Status.INVALID_INPUT, "Subject and message body are required."));
         }
 
         boolean hasItems = !req.items().isEmpty();
@@ -146,7 +146,7 @@ public class MailService {
                     }
 
                     if (!withdrawAction.getAsBoolean()) {
-                        mainThreadGate.complete(MailSendResult.failure(MailSendResult.Status.ITEM_REJECTED, "Item di inventory tidak lagi cocok atau sudah berpindah."));
+                        mainThreadGate.complete(MailSendResult.failure(MailSendResult.Status.ITEM_REJECTED, "Inventory items no longer match or were moved."));
                         return;
                     }
 

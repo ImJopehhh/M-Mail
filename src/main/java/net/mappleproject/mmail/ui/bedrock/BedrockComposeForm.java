@@ -36,24 +36,24 @@ public class BedrockComposeForm {
         ItemStack hand = player.getInventory().getItemInMainHand();
         String handText = !hand.getType().isAir()
                 ? BedrockTextConverter.toLegacy(ItemSerializer.extractPlainDisplayName(hand)) + " x" + hand.getAmount()
-                : "Kosong";
+                : "Empty";
 
-        String pickerInfo = draft.getItems().isEmpty() ? "" : " §8| §aPicker: §f" + draft.getItems().size() + " item";
+        String pickerInfo = draft.getItems().isEmpty() ? "" : " §8| §aPicker: §f" + draft.getItems().size() + " item(s)";
         CustomForm.Builder form = CustomForm.builder()
-                .title(messages.formatBedrock("bedrock.compose-title", "§8» §6§lMMAIL §8• §7Tulis Surat§r", Map.of()))
-                .label("§e» §7Tangan Utama: §f" + handText + " §8| §7Maks Slot: §f" + (canAttach ? maxSlots : 0) + pickerInfo + "§r")
-                .input("§7Nama Penerima", "Nama pemain Java atau Bedrock...", draft.getRecipient() != null ? draft.getRecipient() : "")
-                .input("§7Subjek Surat", "Judul singkat surat...", draft.getSubject() != null ? draft.getSubject() : "")
-                .input("§7Isi Pesan", "Tulis isi pesanmu di sini...", draft.getBody() != null ? draft.getBody() : "");
+                .title(messages.formatBedrock("bedrock.compose-title", "§8» §6§lMMAIL §8• §7Compose Mail§r", Map.of()))
+                .label("§e» §7Main Hand: §f" + handText + " §8| §7Max Slots: §f" + (canAttach ? maxSlots : 0) + pickerInfo + "§r")
+                .input("§7Recipient Name", "Java or Bedrock player name...", draft.getRecipient() != null ? draft.getRecipient() : "")
+                .input("§7Subject", "Short mail subject...", draft.getSubject() != null ? draft.getSubject() : "")
+                .input("§7Message", "Write your message here...", draft.getBody() != null ? draft.getBody() : "");
 
         boolean showHandToggle = canAttach && draft.getItems().isEmpty();
         boolean showPickerToggle = canAttach && maxSlots > 1;
 
         if (showHandToggle) {
-            form.toggle("§eLampirkan item di tangan utama?§r", false);
+            form.toggle("§eAttach item in main hand?§r", false);
         }
         if (showPickerToggle) {
-            form.toggle("§bPilih multi-item lewat Inventory Picker?§r", false);
+            form.toggle("§bOpen multi-item Inventory Picker?§r", false);
         }
 
         form.validResultHandler(response -> {
@@ -82,7 +82,7 @@ public class BedrockComposeForm {
                 if (attachHand && draft.getItems().isEmpty()) {
                     ItemStack currentHand = player.getInventory().getItemInMainHand();
                     if (currentHand.getType().isAir()) {
-                        messages.send(player, "item-rejected", Map.of("reason", "Tangan utama kamu sedang kosong."));
+                        messages.send(player, "item-rejected", Map.of("reason", "Your main hand is currently empty."));
                         return;
                     }
                     ItemValidator.Result check = ItemValidator.validateItem(
@@ -99,7 +99,7 @@ public class BedrockComposeForm {
                 }
 
                 if (recipient == null || recipient.isBlank() || subject == null || subject.isBlank() || body == null || body.isBlank()) {
-                    messages.send(player, "invalid-input", Map.of("reason", "Penerima, subjek, dan isi surat wajib diisi."));
+                    messages.send(player, "invalid-input", Map.of("reason", "Recipient, subject, and message body are required."));
                     return;
                 }
 
