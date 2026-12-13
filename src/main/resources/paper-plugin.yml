@@ -1,33 +1,37 @@
 name: MMail
 version: '${project.version}'
 main: net.mappleproject.mmail.MMailPlugin
+bootstrapper: net.mappleproject.mmail.MMailBootstrap
 api-version: '1.21.6'
 author: mappleproject
 description: Crossplay Minecraft Mail System (Paper Dialog API & Bedrock Cumulus) for Paper 1.21.6+
-softdepend:
-  - floodgate
-  - Geyser-Spigot
-  - packetevents
-  - Vault
-  - PlaceholderAPI
-  - Skript
 
-commands:
-  mail:
-    description: Open your mailbox or send mail to other players
-    aliases: [mmail]
-    permission: mmail.use
-    usage: /mail [send|sent|read|help]
-  mailstaff:
-    description: Staff panel and commands for official notices or sanctions
-    aliases: [ms, staffmail]
-    permission: mmail.staff
-    usage: /mailstaff [gui|send|history]
-  mailadmin:
-    description: Administrative panel and global compensation broadcasts
-    aliases: [ma, adminmail]
-    permission: mmail.admin
-    usage: /mailadmin [gui|broadcast|send|inspect|audit|importusers|reload]
+dependencies:
+  server:
+    floodgate:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Geyser-Spigot:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    packetevents:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Skript:
+      load: BEFORE
+      required: false
+      join-classpath: true
 
 permissions:
   mmail.use:

@@ -61,7 +61,7 @@ public class JavaComposeDialog {
         inputs.add(DialogInput.text("body", wide,
                 JavaDialogFactory.MM.deserialize("<gray>Message Body</gray>"),
                 true, draft.getBody() != null ? draft.getBody() : "", config.getMaxBodyLength(),
-                TextDialogInput.MultilineOptions.create(6, 95)));
+                TextDialogInput.MultilineOptions.create(null, 95)));
 
         if (canAttach && draft.getItems().isEmpty()) {
             inputs.add(DialogInput.bool("attach_hand",
@@ -134,7 +134,7 @@ public class JavaComposeDialog {
         DialogBase base = JavaDialogFactory.base(
                 JavaDialogFactory.title("MMAIL", "Compose Mail"),
                 "Compose MMail",
-                true,
+                false,
                 DialogBase.DialogAfterAction.NONE,
                 List.of(JavaDialogFactory.body(intro.toString(), config)),
                 inputs

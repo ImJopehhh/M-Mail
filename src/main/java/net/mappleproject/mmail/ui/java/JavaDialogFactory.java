@@ -64,6 +64,7 @@ public final class JavaDialogFactory {
 
     public static ActionButton closeButton(String labelMini, int width, Plugin plugin, Player player, Runnable onClose) {
         return button(labelMini, null, width, plugin, player, (p, view) -> {
+            p.closeDialog();
             if (onClose != null) {
                 onClose.run();
             }

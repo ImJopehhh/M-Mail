@@ -36,13 +36,11 @@ public class StaticAdvancementToastBackend implements ToastBackend {
         registerOne(ToastStyle.UNREAD_REMINDER, "toast_reminder", "minecraft:paper", reminderTitle, reminderDesc, "task");
     }
 
-    @SuppressWarnings("deprecation")
     private void registerOne(ToastStyle style, String keyName, String icon, String title, String description, String frame) {
         NamespacedKey key = new NamespacedKey(plugin, keyName);
         registeredKeys.put(style, key);
         if (Bukkit.getAdvancement(key) == null) {
-            String json = buildAdvancementJson(icon, title, description, frame);
-            Bukkit.getUnsafe().loadAdvancement(key, json);
+            plugin.getLogger().warning("Toast advancement " + key + " is not registered in server datapacks.");
         }
     }
 

@@ -28,6 +28,10 @@ import net.mappleproject.mmail.toast.ToastBackend;
 import net.mappleproject.mmail.ui.MailUIRouter;
 import net.mappleproject.mmail.ui.picker.MultiItemPickerGui;
 import org.bukkit.Bukkit;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
@@ -36,6 +40,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -174,24 +179,54 @@ public final class MMailPlugin extends JavaPlugin implements MMailAPI {
     }
 
     private void registerCommands() {
-        var mailCmd = getCommand("mail");
-        if (mailCmd != null) {
-            MailCommand executor = new MailCommand(this, configManager, messageManager, mailService, uiRouter);
-            mailCmd.setExecutor(executor);
-            mailCmd.setTabCompleter(executor);
-        }
-        var staffCmd = getCommand("mailstaff");
-        if (staffCmd != null) {
-            MailStaffCommand executor = new MailStaffCommand(this, messageManager, mailService, uiRouter);
-            staffCmd.setExecutor(executor);
-            staffCmd.setTabCompleter(executor);
-        }
-        var adminCmd = getCommand("mailadmin");
-        if (adminCmd != null) {
-            MailAdminCommand executor = new MailAdminCommand(this, messageManager, repository, mailService, broadcastService, uiRouter, this::reloadAll);
-            adminCmd.setExecutor(executor);
-            adminCmd.setTabCompleter(executor);
-        }
+        var mailExec = new MailCommand(this, configManager, messageManager, mailService, uiRouter);
+        registerCommand("mail",
+                "Open your mailbox or send mail to other players",
+                "/mail [send|sent|read|help]",
+                "mmail.use",
+                List.of("mmail"),
+                mailExec, mailExec);
+
+        var staffExec = new MailStaffCommand(this, messageManager, mailService, uiRouter);
+        registerCommand("mailstaff",
+                "Staff panel and commands for official notices or sanctions",
+                "/mailstaff [gui|send|history]",
+                "mmail.staff",
+                List.of("ms", "staffmail"),
+                staffExec, staffExec);
+
+        var adminExec = new MailAdminCommand(this, messageManager, repository, mailService, broadcastService, uiRouter, this::reloadAll);
+        registerCommand("mailadmin",
+                "Administrative panel and global compensation broadcasts",
+                "/mailadmin [gui|broadcast|send|inspect|audit|importusers|reload]",
+                "mmail.admin",
+                List.of("ma", "adminmail"),
+                adminExec, adminExec);
+    }
+
+    private void registerCommand(String name, String description, String usage,
+                                 String permission, List<String> aliases,
+                                 CommandExecutor executor, TabCompleter completer) {
+        Command cmd = new Command(name, description, usage, aliases) {
+            @Override
+            public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+                if (!testPermission(sender)) {
+                    return true;
+                }
+                return executor.onCommand(sender, this, commandLabel, args);
+            }
+
+            @Override
+            public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+                if (!testPermissionSilent(sender)) {
+                    return List.of();
+                }
+                List<String> completions = completer.onTabComplete(sender, this, alias, args);
+                return completions != null ? completions : List.of();
+            }
+        };
+        cmd.setPermission(permission);
+        Bukkit.getCommandMap().register("mmail", cmd);
     }
 
     private void registerListeners() {

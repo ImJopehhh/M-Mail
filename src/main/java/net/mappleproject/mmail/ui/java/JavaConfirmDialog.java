@@ -29,7 +29,7 @@ public class JavaConfirmDialog {
                      List<ItemStack> previewItems, Runnable onConfirm, Runnable onCancel) {
         int half = config.getButtonWidth();
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(JavaDialogFactory.body(summaryMiniMessage, config));
+        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(summaryMiniMessage), 420));
 
         if (previewItems != null) {
             for (ItemStack item : previewItems) {
@@ -66,7 +66,7 @@ public class JavaConfirmDialog {
         DialogBase base = JavaDialogFactory.base(
                 JavaDialogFactory.title("MMAIL", subtitle),
                 "MMail Confirmation",
-                true,
+                false,
                 DialogBase.DialogAfterAction.NONE,
                 bodies,
                 List.of()

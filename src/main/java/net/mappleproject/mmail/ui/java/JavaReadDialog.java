@@ -56,7 +56,7 @@ public class JavaReadDialog {
         }
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(JavaDialogFactory.body(header.toString(), config));
+        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(header.toString()), 420));
 
         for (MailAttachment att : msg.attachments()) {
             ItemStack item = ItemSerializer.deserializeAttachment(att);

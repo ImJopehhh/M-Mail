@@ -156,14 +156,25 @@ public class NotificationService {
         if (soundName == null || soundName.isBlank() || soundName.equalsIgnoreCase("NONE")) {
             return;
         }
-        String keyPath = soundName.trim().toLowerCase(Locale.ROOT).replace('_', '.');
-        NamespacedKey key = soundName.contains(":")
-                ? NamespacedKey.fromString(soundName.trim().toLowerCase(Locale.ROOT))
-                : NamespacedKey.minecraft(keyPath);
-        if (key == null) {
-            return;
+        String trimmed = soundName.trim();
+        Sound sound = null;
+        if (!trimmed.contains(":") && !trimmed.contains(".")) {
+            try {
+                Object val = Sound.class.getField(trimmed.toUpperCase(Locale.ROOT)).get(null);
+                if (val instanceof Sound s) {
+                    sound = s;
+                }
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
-        Sound sound = Registry.SOUNDS.get(key);
+        if (sound == null) {
+            NamespacedKey key = trimmed.contains(":")
+                    ? NamespacedKey.fromString(trimmed.toLowerCase(Locale.ROOT))
+                    : NamespacedKey.minecraft(trimmed.toLowerCase(Locale.ROOT).replace('_', '.'));
+            if (key != null) {
+                sound = Registry.SOUNDS.get(key);
+            }
+        }
         if (sound != null) {
             player.playSound(player.getLocation(), sound, config.getToastSoundVolume(), config.getToastSoundPitch());
         }
