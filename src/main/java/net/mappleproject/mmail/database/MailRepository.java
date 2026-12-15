@@ -92,6 +92,86 @@ public class MailRepository {
         });
     }
 
+    public CompletableFuture<List<MailUser>> searchRegisteredUsers(String query, int limit) {
+        return runAsync(() -> {
+            String norm = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+            int cappedLimit = Math.max(1, Math.min(50, limit));
+            List<MailUser> results = new ArrayList<>();
+            try (Connection conn = db.getConnection()) {
+                if (norm.isEmpty()) {
+                    String sql = "SELECT uuid, username, first_joined_at, last_seen_at, is_bedrock FROM mmail_users ORDER BY last_seen_at DESC LIMIT ?";
+                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                        ps.setInt(1, cappedLimit);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                results.add(mapUser(rs));
+                            }
+                        }
+                    }
+                } else {
+                    String escaped = norm.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+                    String containsPattern = "%" + escaped + "%";
+                    String prefixPattern = escaped + "%";
+                    String sql = """
+                            SELECT uuid, username, first_joined_at, last_seen_at, is_bedrock
+                            FROM mmail_users
+                            WHERE username_lower LIKE ? ESCAPE '\\'
+                            ORDER BY CASE
+                                WHEN username_lower = ? THEN 0
+                                WHEN username_lower LIKE ? ESCAPE '\\' THEN 1
+                                ELSE 2
+                            END, last_seen_at DESC
+                            LIMIT ?
+                            """;
+                    try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                        ps.setString(1, containsPattern);
+                        ps.setString(2, norm);
+                        ps.setString(3, prefixPattern);
+                        ps.setInt(4, cappedLimit);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                results.add(mapUser(rs));
+                            }
+                        }
+                    }
+                }
+            }
+            return results;
+        });
+    }
+
+    public CompletableFuture<List<MailMessage>> fetchStaffMailHistory(int limit) {
+        return runAsync(() -> {
+            int capped = Math.max(1, Math.min(50, limit));
+            String sql = """
+                    SELECT * FROM mmail_messages
+                    WHERE category IN ('STAFF_NOTICE', 'PUNISHMENT')
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """;
+            try (Connection conn = db.getConnection()) {
+                List<MailMessage> raw = new ArrayList<>();
+                List<Long> ids = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setInt(1, capped);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            MailMessage m = mapDirectMessage(rs, List.of());
+                            raw.add(m);
+                            ids.add(m.id());
+                        }
+                    }
+                }
+                Map<Long, List<MailAttachment>> attMap = fetchMailAttachmentsSync(conn, ids);
+                List<MailMessage> hydrated = new ArrayList<>(raw.size());
+                for (MailMessage m : raw) {
+                    hydrated.add(withAttachments(m, attMap.getOrDefault(m.id(), List.of())));
+                }
+                return hydrated;
+            }
+        });
+    }
+
     public CompletableFuture<Long> createMail(UUID senderUuid, String senderName, UUID recipientUuid,
                                             MailCategory category, String subject, String body,
                                             boolean requiresAck, Long expiresAt,

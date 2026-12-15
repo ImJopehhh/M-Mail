@@ -10,6 +10,7 @@ import net.mappleproject.mmail.model.DraftSession;
 import net.mappleproject.mmail.model.MailCategory;
 import net.mappleproject.mmail.model.MailFilter;
 import net.mappleproject.mmail.model.MailMessage;
+import net.mappleproject.mmail.model.MailUser;
 import net.mappleproject.mmail.security.TextSanitizer;
 import net.mappleproject.mmail.service.BroadcastService;
 import net.mappleproject.mmail.service.MailService;
@@ -36,11 +37,18 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 public class MailUIRouter {
+
+    public record StaffRecipientCandidate(UUID uuid, String username, boolean online, long lastSeenAt) {
+    }
 
     private final Plugin plugin;
     private final ConfigManager config;
@@ -184,12 +192,82 @@ public class MailUIRouter {
     }
 
     public void openStaffPanel(Player player) {
-        DraftSession draft = new DraftSession(DraftSession.Mode.STAFF_SEND);
         if (isBedrock(player)) {
+            DraftSession draft = new DraftSession(DraftSession.Mode.STAFF_SEND);
             bedrockStaff.show(player, this, draft);
         } else {
-            javaStaff.show(player, this, draft);
+            javaStaff.show(player, this);
         }
+    }
+
+    public void openStaffHistory(Player player) {
+        repo.fetchStaffMailHistory(20).thenAccept(list -> runOnMain(player, () -> {
+            if (!isBedrock(player)) {
+                javaStaff.showHistory(player, this, list);
+            }
+        }));
+    }
+
+    public void searchStaffRecipients(Player staff, String rawQuery, Consumer<List<StaffRecipientCandidate>> callback) {
+        String query = rawQuery == null ? "" : rawQuery.trim();
+        String lowerQuery = query.toLowerCase(Locale.ROOT);
+        Map<UUID, StaffRecipientCandidate> onlineMap = new LinkedHashMap<>();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (lowerQuery.isEmpty() || online.getName().toLowerCase(Locale.ROOT).contains(lowerQuery)) {
+                onlineMap.put(online.getUniqueId(), new StaffRecipientCandidate(
+                        online.getUniqueId(), online.getName(), true, System.currentTimeMillis()
+                ));
+            }
+        }
+
+        repo.searchRegisteredUsers(query, 30).thenAccept(dbUsers -> {
+            List<StaffRecipientCandidate> combined = new ArrayList<>();
+            List<StaffRecipientCandidate> onlineList = new ArrayList<>(onlineMap.values());
+            onlineList.sort((a, b) -> {
+                int scoreA = matchScore(a.username(), lowerQuery);
+                int scoreB = matchScore(b.username(), lowerQuery);
+                return scoreA != scoreB ? Integer.compare(scoreA, scoreB) : a.username().compareToIgnoreCase(b.username());
+            });
+            combined.addAll(onlineList);
+
+            for (MailUser u : dbUsers) {
+                if (combined.size() >= 15) {
+                    break;
+                }
+                if (!onlineMap.containsKey(u.uuid())) {
+                    combined.add(new StaffRecipientCandidate(u.uuid(), u.username(), false, u.lastSeenAt()));
+                }
+            }
+            if (combined.size() > 15) {
+                combined = combined.subList(0, 15);
+            }
+            List<StaffRecipientCandidate> finalResults = List.copyOf(combined);
+            runOnMain(staff, () -> callback.accept(finalResults));
+        });
+    }
+
+    private static int matchScore(String username, String lowerQuery) {
+        if (lowerQuery.isEmpty()) {
+            return 0;
+        }
+        String lower = username.toLowerCase(Locale.ROOT);
+        if (lower.equals(lowerQuery)) {
+            return 0;
+        }
+        if (lower.startsWith(lowerQuery)) {
+            return 1;
+        }
+        return 2;
+    }
+
+    public void openStaffPicker(Player player, DraftSession draft,
+                                Consumer<DraftSession> onComplete, Consumer<DraftSession> onCancel) {
+        if (!isBedrock(player)) {
+            player.closeDialog();
+        }
+        boolean bypassByteLimit = player.hasPermission("mmail.send.item.bypass.limit") || player.hasPermission("mmail.admin");
+        boolean bypassBlacklist = player.hasPermission("mmail.send.item.bypass.blacklist") || player.hasPermission("mmail.admin") || player.hasPermission("mmail.staff");
+        pickerGui.open(player, draft, 27, bypassByteLimit, bypassBlacklist, onComplete, onCancel);
     }
 
     public void openAdminPortal(Player player) {
@@ -301,6 +379,9 @@ public class MailUIRouter {
     }
 
     private void executePlayerDraft(Player player, DraftSession draft) {
+        if (!isBedrock(player)) {
+            player.closeDialog();
+        }
         MailSendRequest req = MailSendRequest.builder()
                 .sender(player.getUniqueId(), player.getName())
                 .recipientName(draft.getRecipient())
@@ -322,6 +403,36 @@ public class MailUIRouter {
         ).thenAccept(res -> runOnMain(player, () -> MailUiHelper.sendResultFeedback(player, res, draft.getRecipient(), messages)));
     }
 
+    public void sendStaffDraft(Player player, DraftSession draft) {
+        if (!isBedrock(player)) {
+            player.closeDialog();
+        }
+        boolean bypassByteLimit = player.hasPermission("mmail.send.item.bypass.limit") || player.hasPermission("mmail.admin");
+        boolean bypassBlacklist = player.hasPermission("mmail.send.item.bypass.blacklist") || player.hasPermission("mmail.admin") || player.hasPermission("mmail.staff");
+        MailSendRequest req = MailSendRequest.builder()
+                .sender(player.getUniqueId(), player.getName())
+                .recipientName(draft.getRecipient())
+                .category(draft.getCategory() != null ? draft.getCategory() : MailCategory.PUNISHMENT)
+                .subject(draft.getSubject())
+                .body(draft.getBody())
+                .requiresAck(draft.isRequireAck())
+                .expireDays(draft.getExpireDays())
+                .items(draft.getItems())
+                .bypassLimits(bypassByteLimit)
+                .bypassBlacklist(bypassBlacklist)
+                .bypassCooldown(true)
+                .bypassCost(true)
+                .allowFormatting(true)
+                .allowSelfSend(player.hasPermission("mmail.staff.bypass.self"))
+                .build();
+
+        mailService.sendMail(
+                req,
+                MailUiHelper.buildInventoryWithdrawAction(player, draft.getItems()),
+                refund -> MailUiHelper.refundItemsToPlayer(player, refund, mailService)
+        ).thenAccept(res -> runOnMain(player, () -> MailUiHelper.sendResultFeedback(player, res, draft.getRecipient(), messages)));
+    }
+
     public void confirmAndSendStaffDraft(Player player, DraftSession draft) {
         String summary = "<color:#ffa502><b>» CONFIRM STAFF NOTICE «</b></color><newline>"
                 + "<color:#ffa502>»</color> <gray>Target:</gray> <white><b>" + TextSanitizer.escapeMiniMessage(draft.getRecipient()) + "</b></white><newline>"
@@ -330,30 +441,12 @@ public class MailUIRouter {
                 + "<color:#ffa502>»</color> <gray>Items:</gray> <gold>" + draft.getItems().size() + "</gold>";
 
         showConfirm(player, "Confirm Staff Notice", summary, draft.getItems(),
-                () -> {
-                    MailSendRequest req = MailSendRequest.builder()
-                            .sender(player.getUniqueId(), player.getName())
-                            .recipientName(draft.getRecipient())
-                            .category(draft.getCategory() != null ? draft.getCategory() : MailCategory.PUNISHMENT)
-                            .subject(draft.getSubject())
-                            .body(draft.getBody())
-                            .requiresAck(draft.isRequireAck())
-                            .expireDays(draft.getExpireDays())
-                            .items(draft.getItems())
-                            .bypassAll()
-                            .build();
-
-                    mailService.sendMail(
-                            req,
-                            MailUiHelper.buildInventoryWithdrawAction(player, draft.getItems()),
-                            refund -> MailUiHelper.refundItemsToPlayer(player, refund, mailService)
-                    ).thenAccept(res -> runOnMain(player, () -> MailUiHelper.sendResultFeedback(player, res, draft.getRecipient(), messages)));
-                },
+                () -> sendStaffDraft(player, draft),
                 () -> {
                     if (isBedrock(player)) {
                         bedrockStaff.show(player, this, draft);
                     } else {
-                        javaStaff.show(player, this, draft);
+                        javaStaff.showOptionsAndItems(player, this, draft);
                     }
                 });
     }

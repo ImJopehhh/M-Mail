@@ -24,6 +24,7 @@ public final class MailSendRequest {
     private final boolean bypassCooldown;
     private final boolean bypassCost;
     private final boolean allowFormatting;
+    private final boolean allowSelfSend;
 
     private MailSendRequest(Builder builder) {
         this.senderUuid = builder.senderUuid;
@@ -41,6 +42,7 @@ public final class MailSendRequest {
         this.bypassCooldown = builder.bypassCooldown;
         this.bypassCost = builder.bypassCost;
         this.allowFormatting = builder.allowFormatting;
+        this.allowSelfSend = builder.allowSelfSend;
     }
 
     public static Builder builder() {
@@ -107,6 +109,10 @@ public final class MailSendRequest {
         return allowFormatting;
     }
 
+    public boolean allowSelfSend() {
+        return allowSelfSend;
+    }
+
     public static final class Builder {
         private UUID senderUuid;
         private String senderName = "System";
@@ -123,6 +129,7 @@ public final class MailSendRequest {
         private boolean bypassCooldown;
         private boolean bypassCost;
         private boolean allowFormatting;
+        private boolean allowSelfSend;
 
         public Builder sender(UUID uuid, String name) {
             this.senderUuid = uuid;
@@ -213,6 +220,11 @@ public final class MailSendRequest {
 
         public Builder allowFormatting(boolean val) {
             this.allowFormatting = val;
+            return this;
+        }
+
+        public Builder allowSelfSend(boolean val) {
+            this.allowSelfSend = val;
             return this;
         }
 

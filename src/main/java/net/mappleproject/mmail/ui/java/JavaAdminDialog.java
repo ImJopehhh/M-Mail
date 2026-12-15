@@ -118,7 +118,7 @@ public class JavaAdminDialog {
                         true, draft.getSubject() != null ? draft.getSubject() : "", config.getMaxSubjectLength(), null),
                 DialogInput.text("body", wide, JavaDialogFactory.MM.deserialize("<gray>Broadcast Message</gray>"),
                         true, draft.getBody() != null ? draft.getBody() : "", config.getMaxBodyLength(),
-                        TextDialogInput.MultilineOptions.create(5, 85)),
+                        TextDialogInput.MultilineOptions.create(null, 85)),
                 DialogInput.bool("attach_hand", JavaDialogFactory.MM.deserialize("<aqua>Attach main hand item</aqua>"))
                         .initial(false).build()
         );
@@ -174,7 +174,7 @@ public class JavaAdminDialog {
         DialogBase base = JavaDialogFactory.base(
                 JavaDialogFactory.title("MMAIL ADMIN", "Mass Broadcast"),
                 "MMail Admin Broadcast",
-                true,
+                false,
                 DialogBase.DialogAfterAction.NONE,
                 List.of(JavaDialogFactory.body(intro.toString(), config)),
                 inputs

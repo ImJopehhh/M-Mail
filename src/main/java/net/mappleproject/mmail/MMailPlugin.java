@@ -27,6 +27,8 @@ import net.mappleproject.mmail.toast.StaticAdvancementToastBackend;
 import net.mappleproject.mmail.toast.ToastBackend;
 import net.mappleproject.mmail.ui.MailUIRouter;
 import net.mappleproject.mmail.ui.picker.MultiItemPickerGui;
+import org.bstats.bukkit.Metrics;
+import org.bstats.charts.SimplePie;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -99,10 +101,17 @@ public final class MMailPlugin extends JavaPlugin implements MMailAPI {
         registerListeners();
         registerIntegrations();
         startBackgroundTasks();
+        initializeMetrics(toastBackend);
 
         getLogger().info("MMail enabled! DB=" + databaseManager.getDialect()
                 + ", Toast=" + toastBackend.name()
                 + ", Floodgate=" + floodgateHook.isAvailable());
+    }
+
+    private void initializeMetrics(ToastBackend toastBackend) {
+        Metrics metrics = new Metrics(this, 36060);
+        metrics.addCustomChart(new SimplePie("database_dialect", () -> databaseManager.getDialect().name()));
+        metrics.addCustomChart(new SimplePie("toast_backend", toastBackend::name));
     }
 
     @Override

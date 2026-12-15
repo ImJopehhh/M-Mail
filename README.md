@@ -13,7 +13,7 @@ Crossplay mail plugin for **Paper 1.21.6+** (`net.mappleproject.mmail`), support
   - **Bedrock Edition**: Floodgate Cumulus (`SimpleForm`, `CustomForm`, `ModalForm`) with legacy color formatting and full item lore readout.
 - **Hybrid Toast Notifications**:
   - Tier 1: **PacketEvents** (ephemeral packet toast with zero disk I/O and dynamic titles).
-  - Tier 2: **Static Advancement Pool** (4 static advancements loaded once on startup, pure Paper API).
+  - Tier 2: **Static Advancement Datapack** (`MMailBootstrap` via Paper `LifecycleEvents.DATAPACK_DISCOVERY`, customizable icon/frame/title/desc in `messages.yml`, zero external dependencies).
   - Tier 3: **ActionBar + Sound** fallback.
 - **Fail-Safe & Anti-Exploit**:
   - Withdraw-first + compensating refund when sending items.
@@ -40,7 +40,7 @@ Crossplay mail plugin for **Paper 1.21.6+** (`net.mappleproject.mmail`), support
 - `mmail.limit.slots.<n>`: Override item slot limit per mail (clamped to `hard-cap-slots`)
 - `mmail.send.item.bypass.limit`, `mmail.send.item.bypass.blacklist`, `mmail.send.item.bypass.cooldown`, `mmail.send.item.bypass.cost`
 - `mmail.send.formatting`: Allow MiniMessage formatting tags in player mail
-- `mmail.staff`, `mmail.admin`, `mmail.admin.audit`
+- `mmail.staff`, `mmail.staff.bypass.self`, `mmail.admin`, `mmail.admin.audit`
 
 ## Skript Integration (`.sk`)
 When **Skript** is installed, MMail registers native syntax automatically:
@@ -84,4 +84,4 @@ Requirements: **Java 21** and **Maven 3.9+**.
 ```bash
 mvn clean package
 ```
-Output shaded JAR: `target/MMail-1.0.0.jar`.
+Output shaded JAR: `target/MMail-1.1.0.jar`.

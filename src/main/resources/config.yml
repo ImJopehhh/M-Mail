@@ -118,6 +118,12 @@ staff-templates:
     body: "Please review this official notice from the server staff team and click confirm once you have read it."
     require-ack: true
     expire-days: 30
+  refund_items:
+    category: STAFF_NOTICE
+    subject: "Item Refund / Recovery"
+    body: "Staff has processed your item refund request. Please claim the attached item(s) from your mailbox."
+    require-ack: false
+    expire-days: 30
 
 # ---- Audit Log ----
 audit:

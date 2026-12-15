@@ -5,6 +5,7 @@ import net.mappleproject.mmail.model.MailAttachment;
 import net.mappleproject.mmail.model.MailCategory;
 import net.mappleproject.mmail.model.MailFilter;
 import net.mappleproject.mmail.model.MailMessage;
+import net.mappleproject.mmail.model.MailUser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,5 +117,29 @@ class MailRepositorySQLiteTest {
         assertEquals(1, senderSent.size());
         assertTrue(repo.softDeleteBySender(mailId, sender).join());
         assertTrue(repo.fetchSentPage(sender, 0, 10).join().isEmpty());
+    }
+
+    @Test
+    void shouldSearchUsersCaseInsensitivelyAndFetchStaffHistoryOnly() throws Exception {
+        UUID u1 = UUID.randomUUID();
+        UUID u2 = UUID.randomUUID();
+        UUID u3 = UUID.randomUUID();
+        repo.upsertUser(u1, "Joselyz", false, 3000L).join();
+        repo.upsertUser(u2, "XxJosxX", false, 5000L).join();
+        repo.upsertUser(u3, "Jos", false, 1000L).join();
+
+        List<MailUser> matches = repo.searchRegisteredUsers("jOs", 15).join();
+        assertEquals(3, matches.size());
+        assertEquals("Jos", matches.get(0).username());
+        assertEquals("Joselyz", matches.get(1).username());
+        assertEquals("XxJosxX", matches.get(2).username());
+
+        repo.createMail(u1, "Joselyz", u2, MailCategory.PLAYER, "Casual", "Hi", false, null, List.of()).join();
+        repo.createMail(u1, "Joselyz", u2, MailCategory.STAFF_NOTICE, "Notice", "Official", true, null, List.of()).join();
+        repo.createMail(u1, "Joselyz", u3, MailCategory.PUNISHMENT, "Warn", "Rules", true, null, List.of()).join();
+
+        List<MailMessage> staffHistory = repo.fetchStaffMailHistory(10).join();
+        assertEquals(2, staffHistory.size());
+        assertTrue(staffHistory.stream().allMatch(m -> m.category().isStaffCategory()));
     }
 }

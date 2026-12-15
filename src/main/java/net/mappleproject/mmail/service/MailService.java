@@ -111,7 +111,7 @@ public class MailService {
             if (recipientUuid == null) {
                 return CompletableFuture.completedFuture(MailSendResult.failure(MailSendResult.Status.RECIPIENT_NOT_FOUND, req.recipientName()));
             }
-            if (req.senderUuid() != null && req.senderUuid().equals(recipientUuid)) {
+            if (req.senderUuid() != null && req.senderUuid().equals(recipientUuid) && !req.allowSelfSend()) {
                 return CompletableFuture.completedFuture(MailSendResult.failure(MailSendResult.Status.SELF_SEND_FORBIDDEN, ""));
             }
 

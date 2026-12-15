@@ -34,15 +34,13 @@ import java.util.function.Consumer;
 public class MultiItemPickerGui implements Listener {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
-    private static final int SIZE = 27;
-    private static final int SAVE_SLOT = 20;
-    private static final int INFO_SLOT = 22;
-    private static final int CANCEL_SLOT = 24;
 
     private static final class PickerHolder implements InventoryHolder {
-        private final UUID ownerUuid;
         private final DraftSession session;
         private final int maxSlots;
+        private final int invSize;
+        private final int saveSlot;
+        private final int cancelSlot;
         private final boolean bypassLimits;
         private final boolean bypassBlacklist;
         private final Consumer<DraftSession> onComplete;
@@ -50,12 +48,15 @@ public class MultiItemPickerGui implements Listener {
         private Inventory inventory;
         private boolean resolved;
 
-        private PickerHolder(UUID ownerUuid, DraftSession session, int maxSlots,
+        private PickerHolder(DraftSession session, int maxSlots, int invSize,
+                             int saveSlot, int cancelSlot,
                              boolean bypassLimits, boolean bypassBlacklist,
                              Consumer<DraftSession> onComplete, Consumer<DraftSession> onCancel) {
-            this.ownerUuid = ownerUuid;
             this.session = session;
             this.maxSlots = maxSlots;
+            this.invSize = invSize;
+            this.saveSlot = saveSlot;
+            this.cancelSlot = cancelSlot;
             this.bypassLimits = bypassLimits;
             this.bypassBlacklist = bypassBlacklist;
             this.onComplete = onComplete;
@@ -84,25 +85,30 @@ public class MultiItemPickerGui implements Listener {
     public void open(Player player, DraftSession session, int maxSlots,
                      boolean bypassLimits, boolean bypassBlacklist,
                      Consumer<DraftSession> onComplete, Consumer<DraftSession> onCancel) {
-        int clampedSlots = Math.max(1, Math.min(9, maxSlots));
-        PickerHolder holder = new PickerHolder(player.getUniqueId(), session, clampedSlots,
+        int clampedSlots = Math.max(1, Math.min(27, maxSlots));
+        int invSize = clampedSlots <= 9 ? 27 : ((clampedSlots + 8) / 9 + 1) * 9;
+        int saveSlot = invSize - 7;
+        int infoSlot = invSize - 5;
+        int cancelSlot = invSize - 3;
+
+        PickerHolder holder = new PickerHolder(session, clampedSlots, invSize, saveSlot, cancelSlot,
                 bypassLimits, bypassBlacklist, onComplete, onCancel);
 
         Component title = MM.deserialize("<gradient:#f5af19:#e17055><b>MMAIL</b></gradient> <dark_gray>•</dark_gray> <gray>Select Attachments (" + clampedSlots + " Slot(s))</gray>");
-        Inventory inv = Bukkit.createInventory(holder, SIZE, title);
+        Inventory inv = Bukkit.createInventory(holder, invSize, title);
         holder.inventory = inv;
 
         ItemStack blocker = createButton(Material.GRAY_STAINED_GLASS_PANE, "<dark_gray>Locked Slot</dark_gray>", List.of());
-        for (int i = clampedSlots; i < SIZE; i++) {
+        for (int i = clampedSlots; i < invSize; i++) {
             inv.setItem(i, blocker);
         }
 
-        inv.setItem(SAVE_SLOT, createButton(
+        inv.setItem(saveSlot, createButton(
                 Material.LIME_CONCRETE,
                 "<green><b>✔ Save Attachments & Continue</b></green>",
                 List.of("<gray>Items remain safely in your inventory until final confirmation.</gray>")
         ));
-        inv.setItem(INFO_SLOT, createButton(
+        inv.setItem(infoSlot, createButton(
                 Material.PAPER,
                 "<gold><b>» Attachment Limits</b></gold>",
                 List.of(
@@ -110,16 +116,55 @@ public class MultiItemPickerGui implements Listener {
                         "<color:#ffa502>»</color> <gray>Max Item Size:</gray> <white>" + config.getItemRules().maxItemBytes() + " B</white>"
                 )
         ));
-        inv.setItem(CANCEL_SLOT, createButton(
+        inv.setItem(cancelSlot, createButton(
                 Material.RED_CONCRETE,
                 "<red><b>✕ Cancel & Return</b></red>",
                 List.of("<gray>Cancel item attachment selection.</gray>")
         ));
 
+        preloadExistingSelection(player, session, inv, clampedSlots);
+
         session.setPickerOpen(true);
         session.setTransitionInProgress(false);
         activeSessions.put(player.getUniqueId(), session);
         player.openInventory(inv);
+    }
+
+    private void preloadExistingSelection(Player player, DraftSession session, Inventory pickerInv, int maxSlots) {
+        if (session.getItems().isEmpty()) {
+            return;
+        }
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        int slotIdx = 0;
+        for (ItemStack target : session.getItems()) {
+            if (slotIdx >= maxSlots) {
+                break;
+            }
+            if (target == null || target.getType().isAir()) {
+                continue;
+            }
+            int remaining = target.getAmount();
+            for (int i = 0; i < storage.length && remaining > 0; i++) {
+                ItemStack invItem = storage[i];
+                if (invItem != null && !invItem.getType().isAir() && invItem.isSimilar(target)) {
+                    int take = Math.min(remaining, invItem.getAmount());
+                    remaining -= take;
+                    if (invItem.getAmount() == take) {
+                        storage[i] = null;
+                    } else {
+                        invItem.setAmount(invItem.getAmount() - take);
+                    }
+                }
+            }
+            int collected = target.getAmount() - remaining;
+            if (collected > 0) {
+                ItemStack moved = target.clone();
+                moved.setAmount(collected);
+                pickerInv.setItem(slotIdx++, moved);
+            }
+        }
+        player.getInventory().setStorageContents(storage);
+        player.updateInventory();
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -136,12 +181,12 @@ public class MultiItemPickerGui implements Listener {
         }
 
         int rawSlot = event.getRawSlot();
-        if (rawSlot >= 0 && rawSlot < SIZE) {
+        if (rawSlot >= 0 && rawSlot < holder.invSize) {
             if (rawSlot >= holder.maxSlots) {
                 event.setCancelled(true);
-                if (rawSlot == SAVE_SLOT) {
+                if (rawSlot == holder.saveSlot) {
                     handleSave(player, holder);
-                } else if (rawSlot == CANCEL_SLOT) {
+                } else if (rawSlot == holder.cancelSlot) {
                     handleCancel(player, holder);
                 }
             }
@@ -173,7 +218,7 @@ public class MultiItemPickerGui implements Listener {
             return;
         }
         for (int rawSlot : event.getRawSlots()) {
-            if (rawSlot >= holder.maxSlots && rawSlot < SIZE) {
+            if (rawSlot >= holder.maxSlots && rawSlot < holder.invSize) {
                 event.setCancelled(true);
                 return;
             }

@@ -5,7 +5,6 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.body.PlainMessageDialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
-import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
@@ -31,8 +30,11 @@ import java.util.List;
 
 public class JavaInboxDialog {
 
+    private static final int DIALOG_BODY_WIDTH = 420;
     private static final int ITEM_DESC_WIDTH = 240;
-    private static final ClickCallback.Options MAIL_ROW_CLICK_OPTIONS = ClickCallback.Options.builder()
+    private static final int COL_BUTTON_WIDTH = 118;
+    private static final int FULL_ROW_WIDTH = 360;
+    private static final ClickCallback.Options CLICK_OPTIONS = ClickCallback.Options.builder()
             .uses(1)
             .lifetime(Duration.ofMinutes(15))
             .build();
@@ -52,102 +54,124 @@ public class JavaInboxDialog {
                      String searchQuery,
                      int page,
                      boolean hasNextPage) {
-        int wide = config.getButtonWide();
-        int half = config.getButtonWidth();
+        String safeSearch = searchQuery != null ? searchQuery : "";
 
         StringBuilder bodyText = new StringBuilder();
         bodyText.append("<color:#ffa502><b>» PLAYER INBOX «</b></color><newline>");
         bodyText.append("<color:#ffa502>»</color> <gray>Unread:</gray> <white><b>").append(counts.unreadCount()).append("</b></white>");
         bodyText.append(" <dark_gray>|</dark_gray> <gray>Pending Items:</gray> <gold><b>").append(counts.unclaimedCount()).append("</b></gold><newline>");
         bodyText.append("<color:#ffa502>»</color> <gray>Page:</gray> <white>").append(page + 1).append("</white>");
-        bodyText.append(" <dark_gray>|</dark_gray> <gray>Filter:</gray> <yellow>").append(activeFilter.displayName()).append("</yellow>");
-        if (searchQuery != null && !searchQuery.isBlank()) {
-            bodyText.append(" <dark_gray>|</dark_gray> <gray>Search:</gray> <white>").append(TextSanitizer.escapeMiniMessage(searchQuery)).append("</white>");
+        bodyText.append(" <dark_gray>|</dark_gray> <gray>Filter:</gray> <yellow>").append(filterLabel(activeFilter)).append("</yellow>");
+        if (!safeSearch.isBlank()) {
+            bodyText.append(" <dark_gray>|</dark_gray> <gray>Search:</gray> <white>").append(TextSanitizer.escapeMiniMessage(safeSearch)).append("</white>");
         }
         if (counts.pendingAckCount() > 0) {
             bodyText.append("<newline><red><b>! You have ").append(counts.pendingAckCount()).append(" official staff notice(s) awaiting acknowledgement.</b></red>");
         }
-        if (pageItems.isEmpty()) {
-            bodyText.append("<newline><newline><dark_gray>No mail matches this page.</dark_gray>");
-        }
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(bodyText.toString()), 420));
+        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(bodyText.toString()), DIALOG_BODY_WIDTH));
+        bodies.add(buildFilterBarBody(player, router, activeFilter, safeSearch));
 
-        for (MailMessage msg : pageItems) {
-            bodies.add(buildMailRowBody(player, router, msg, activeFilter, searchQuery, page));
-        }
-
-        List<SingleOptionDialogInput.OptionEntry> filterEntries = new ArrayList<>();
-        for (MailFilter f : MailFilter.values()) {
-            filterEntries.add(SingleOptionDialogInput.OptionEntry.create(
-                    f.name(),
-                    JavaDialogFactory.MM.deserialize("<white>" + f.displayName() + "</white>"),
-                    f == activeFilter
+        if (pageItems.isEmpty()) {
+            bodies.add(DialogBody.plainMessage(
+                    JavaDialogFactory.MM.deserialize("<dark_gray>No mail matches this page.</dark_gray>"),
+                    DIALOG_BODY_WIDTH
             ));
+        } else {
+            for (MailMessage msg : pageItems) {
+                bodies.add(buildMailRowBody(player, router, msg, activeFilter, safeSearch, page));
+            }
         }
 
         List<DialogInput> inputs = List.of(
-                DialogInput.singleOption("filter", wide, filterEntries, JavaDialogFactory.MM.deserialize("<gray>Filter Mail</gray>"), true),
-                DialogInput.text("search", wide, JavaDialogFactory.MM.deserialize("<gray>Search Sender / Subject</gray>"), true,
-                        searchQuery != null ? searchQuery : "", 32, null)
+                DialogInput.text("search", FULL_ROW_WIDTH, JavaDialogFactory.MM.deserialize("<gray>Search Sender / Subject</gray>"),
+                        true, safeSearch, 32, null)
         );
 
         List<ActionButton> actions = new ArrayList<>();
+
+        // Row 1: « Previous | Apply Search | Next »
+        if (page > 0) {
+            actions.add(JavaDialogFactory.button(
+                    "<gold><b>« Previous</b></gold>",
+                    "<gray>Go back to page " + page + "</gray>",
+                    COL_BUTTON_WIDTH, plugin, player,
+                    (p, view) -> router.openInbox(p, activeFilter, safeSearch, page - 1)
+            ));
+        } else {
+            actions.add(JavaDialogFactory.button(
+                    "<dark_gray>« Previous</dark_gray>",
+                    "<gray>You are on the first page.</gray>",
+                    COL_BUTTON_WIDTH, plugin, player,
+                    (p, view) -> {}
+            ));
+        }
+
         actions.add(JavaDialogFactory.button(
-                "<yellow><b>Apply Filter & Search</b></yellow>",
-                "<gray>Refresh mail list using the selected filter and search query</gray>",
-                half, plugin, player, (p, view) -> {
-                    MailFilter chosen = MailFilter.fromKey(view.getText("filter"));
+                "<yellow><b>Apply Search</b></yellow>",
+                "<gray>Filter mail list using your search query</gray>",
+                COL_BUTTON_WIDTH, plugin, player, (p, view) -> {
                     String q = view.getText("search");
-                    router.openInbox(p, chosen, q != null ? q : "", 0);
+                    router.openInbox(p, activeFilter, q != null ? q : "", 0);
                 }
         ));
 
+        if (hasNextPage) {
+            actions.add(JavaDialogFactory.button(
+                    "<gold><b>Next »</b></gold>",
+                    "<gray>Continue to page " + (page + 2) + "</gray>",
+                    COL_BUTTON_WIDTH, plugin, player,
+                    (p, view) -> router.openInbox(p, activeFilter, safeSearch, page + 1)
+            ));
+        } else {
+            actions.add(JavaDialogFactory.button(
+                    "<dark_gray>Next »</dark_gray>",
+                    "<gray>No more pages available.</gray>",
+                    COL_BUTTON_WIDTH, plugin, player,
+                    (p, view) -> {}
+            ));
+        }
+
+        // Row 2: Compose New Mail | Sent Box | Mark All as Read
         if (player.hasPermission("mmail.send")) {
             actions.add(JavaDialogFactory.button(
                     "<gradient:#2ed573:#1e90ff><b>Compose New Mail</b></gradient>",
                     "<gray>Send a message or item to another player</gray>",
-                    half, plugin, player, (p, view) -> router.openCompose(p, null)
-            ));
-        }
-
-        if (page > 0) {
-            actions.add(JavaDialogFactory.button(
-                    "<gold><b>« Previous Page</b></gold>",
-                    "<gray>Go back to page " + page + "</gray>",
-                    half, plugin, player, (p, view) -> router.openInbox(p, activeFilter, searchQuery, page - 1)
-            ));
-        }
-        if (hasNextPage) {
-            actions.add(JavaDialogFactory.button(
-                    "<gold><b>Next Page »</b></gold>",
-                    "<gray>Continue to page " + (page + 2) + "</gray>",
-                    half, plugin, player, (p, view) -> router.openInbox(p, activeFilter, searchQuery, page + 1)
+                    COL_BUTTON_WIDTH, plugin, player, (p, view) -> router.openCompose(p, null)
             ));
         }
 
         actions.add(JavaDialogFactory.button(
                 "<aqua><b>Sent Box</b></aqua>",
                 "<gray>Track read and claim status of mail you have sent</gray>",
-                half, plugin, player, (p, view) -> router.openSentBox(p, 0)
+                COL_BUTTON_WIDTH, plugin, player, (p, view) -> router.openSentBox(p, 0)
         ));
 
         if (counts.unreadCount() > 0) {
             actions.add(JavaDialogFactory.button(
                     "<green><b>Mark All as Read</b></green>",
                     "<gray>Marks regular mail as read (staff notices requiring confirmation stay pending)</gray>",
-                    half, plugin, player, (p, view) -> router.markAllReadAndRefresh(p, activeFilter, searchQuery, page)
+                    COL_BUTTON_WIDTH, plugin, player,
+                    (p, view) -> router.markAllReadAndRefresh(p, activeFilter, safeSearch, page)
+            ));
+        } else {
+            actions.add(JavaDialogFactory.button(
+                    "<dark_gray>Mark All as Read</dark_gray>",
+                    "<gray>All mail has already been read.</gray>",
+                    COL_BUTTON_WIDTH, plugin, player,
+                    (p, view) -> {}
             ));
         }
 
+        // Row 3: ? Help & Rules
         actions.add(JavaDialogFactory.button(
                 "<gray><b>? Help & Rules</b></gray>",
                 "<gray>View instructions, item limits, and MMail policies</gray>",
-                half, plugin, player, (p, view) -> router.openHelp(p)
+                COL_BUTTON_WIDTH, plugin, player, (p, view) -> router.openHelp(p)
         ));
 
-        ActionButton exit = JavaDialogFactory.closeButton("<red><b>✕ Close Inbox</b></red>", wide, plugin, player, null);
+        ActionButton exit = JavaDialogFactory.closeButton("<red><b>✕ Close Inbox</b></red>", FULL_ROW_WIDTH, plugin, player, null);
 
         DialogBase base = JavaDialogFactory.base(
                 JavaDialogFactory.title("MMAIL", "Inbox"),
@@ -157,7 +181,37 @@ public class JavaInboxDialog {
                 bodies,
                 inputs
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, exit, 2));
+        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, exit, 3));
+    }
+
+    private DialogBody buildFilterBarBody(Player player, MailUIRouter router, MailFilter activeFilter, String searchQuery) {
+        Component bar = Component.empty();
+        MailFilter[] filters = MailFilter.values();
+        for (int i = 0; i < filters.length; i++) {
+            MailFilter filter = filters[i];
+            if (i > 0) {
+                bar = bar.append(JavaDialogFactory.MM.deserialize("<white> | </white>"));
+            }
+            String label = filterLabel(filter);
+            boolean active = filter == activeFilter;
+            String formatted = active
+                    ? "<color:#ffa502><u>" + label + "</u></color>"
+                    : "<yellow>" + label + "</yellow>";
+
+            Component entry = JavaDialogFactory.MM.deserialize(formatted)
+                    .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize(
+                            active
+                                    ? "<color:#ffa502>Currently viewing: " + label + "</color>"
+                                    : "<gray>Click to filter by <yellow>" + label + "</yellow></gray>"
+                    )))
+                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                        if (player.isOnline()) {
+                            router.openInbox(player, filter, searchQuery, 0);
+                        }
+                    }), CLICK_OPTIONS));
+            bar = bar.append(entry);
+        }
+        return DialogBody.plainMessage(bar, DIALOG_BODY_WIDTH);
     }
 
     private DialogBody buildMailRowBody(Player player, MailUIRouter router, MailMessage msg,
@@ -180,18 +234,11 @@ public class JavaInboxDialog {
                         badge + " <white>" + subjectSafe + "</white> <dark_gray>• " + senderSafe + "</dark_gray>"
                 )
                 .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize(tip.toString())))
-                .clickEvent(ClickEvent.callback(audience -> {
-                    Runnable open = () -> {
-                        if (player.isOnline()) {
-                            router.openRead(player, msg.id(), msg.broadcast(), activeFilter, searchQuery, page);
-                        }
-                    };
-                    if (Bukkit.isPrimaryThread()) {
-                        open.run();
-                    } else {
-                        Bukkit.getScheduler().runTask(plugin, open);
+                .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                    if (player.isOnline()) {
+                        router.openRead(player, msg.id(), msg.broadcast(), activeFilter, searchQuery, page);
                     }
-                }, MAIL_ROW_CLICK_OPTIONS));
+                }), CLICK_OPTIONS));
 
         PlainMessageDialogBody desc = DialogBody.plainMessage(textComp, ITEM_DESC_WIDTH);
 
@@ -202,6 +249,24 @@ public class JavaInboxDialog {
                 .width(16)
                 .height(16)
                 .build();
+    }
+
+    private void runMain(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(plugin, task);
+        }
+    }
+
+    private static String filterLabel(MailFilter filter) {
+        return switch (filter) {
+            case ALL -> "All";
+            case UNREAD -> "Unread";
+            case HAS_ITEM -> "With items";
+            case STAFF -> "Staff Mail";
+            case BROADCAST -> "Announcement";
+        };
     }
 
     private static ItemStack createMailIcon(MailMessage msg, String subjectSafe, String senderSafe) {

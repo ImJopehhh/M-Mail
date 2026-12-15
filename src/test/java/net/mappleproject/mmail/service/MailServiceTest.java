@@ -106,4 +106,26 @@ class MailServiceTest {
         assertTrue(res.isSuccess());
         assertEquals(42L, res.mailId());
     }
+
+    @Test
+    void shouldAllowSelfSendWhenExplicitlyPermitted() {
+        UUID uuid = UUID.randomUUID();
+        when(repo.createMail(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(99L));
+
+        MailSendRequest req = MailSendRequest.builder()
+                .sender(uuid, "StaffSelf")
+                .recipient(uuid)
+                .recipientName("StaffSelf")
+                .category(MailCategory.STAFF_NOTICE)
+                .subject("Refund Test")
+                .body("Self-send test")
+                .bypassAll()
+                .allowSelfSend(true)
+                .build();
+
+        MailSendResult res = service.sendMail(req, () -> true, ignored -> {}).join();
+        assertTrue(res.isSuccess());
+        assertEquals(99L, res.mailId());
+    }
 }

@@ -93,8 +93,12 @@ public class MailStaffCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (args[0].equalsIgnoreCase("history") && args.length >= 2 && sender instanceof Player player) {
-            router.openInspectMailbox(player, args[1]);
+        if (args[0].equalsIgnoreCase("history") && sender instanceof Player player) {
+            if (args.length >= 2) {
+                router.openInspectMailbox(player, args[1]);
+            } else {
+                router.openStaffHistory(player);
+            }
             return true;
         }
 

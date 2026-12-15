@@ -55,7 +55,10 @@ public class JavaConfirmDialog {
         ActionButton yesBtn = JavaDialogFactory.button(
                 "<green><b>✔ Yes, Proceed</b></green>",
                 "<gray>Confirm and execute this action</gray>",
-                half, plugin, player, (p, view) -> onConfirm.run()
+                half, plugin, player, (p, view) -> {
+                    p.closeDialog();
+                    onConfirm.run();
+                }
         );
         ActionButton noBtn = JavaDialogFactory.button(
                 "<red><b>✕ Cancel</b></red>",

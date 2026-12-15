@@ -23,6 +23,9 @@ public final class DraftSession {
     private BroadcastScope broadcastScope = BroadcastScope.ALL_REGISTERED;
     private int activeDays = 30;
     private boolean includeFuture;
+    private boolean targetOnline;
+    private String selectedPresetId = "MANUAL";
+    private String playerSearchQuery = "";
     private final List<ItemStack> items = new ArrayList<>();
     private boolean pickerOpen;
     private boolean transitionInProgress;
@@ -105,6 +108,30 @@ public final class DraftSession {
 
     public void setIncludeFuture(boolean includeFuture) {
         this.includeFuture = includeFuture;
+    }
+
+    public boolean isTargetOnline() {
+        return targetOnline;
+    }
+
+    public void setTargetOnline(boolean targetOnline) {
+        this.targetOnline = targetOnline;
+    }
+
+    public String getSelectedPresetId() {
+        return selectedPresetId;
+    }
+
+    public void setSelectedPresetId(String selectedPresetId) {
+        this.selectedPresetId = selectedPresetId != null ? selectedPresetId : "MANUAL";
+    }
+
+    public String getPlayerSearchQuery() {
+        return playerSearchQuery;
+    }
+
+    public void setPlayerSearchQuery(String playerSearchQuery) {
+        this.playerSearchQuery = playerSearchQuery != null ? playerSearchQuery : "";
     }
 
     public List<ItemStack> getItems() {
