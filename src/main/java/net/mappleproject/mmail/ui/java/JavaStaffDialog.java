@@ -117,7 +117,10 @@ public class JavaStaffDialog {
                 List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro), DIALOG_BODY_WIDTH)),
                 inputs
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     // ---- Step 1B: Player Results (Max 15 Buttons, Online First) ----
@@ -184,7 +187,10 @@ public class JavaStaffDialog {
                 List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro.toString()), DIALOG_BODY_WIDTH)),
                 List.of()
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     // ---- Step 2: Category & Presets ----
@@ -275,7 +281,10 @@ public class JavaStaffDialog {
                 List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro), DIALOG_BODY_WIDTH)),
                 inputs
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     // ---- Step 3: Subject & Message Body ----
@@ -333,7 +342,10 @@ public class JavaStaffDialog {
                 List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro), DIALOG_BODY_WIDTH)),
                 inputs
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     // ---- Step 4: Require Ack, Expiry (0-90d), & 27-Slot Item Picker ----
@@ -393,7 +405,10 @@ public class JavaStaffDialog {
                 List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro), DIALOG_BODY_WIDTH)),
                 inputs
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     // ---- Step 5: Text-Only Details + Item Icon List Confirmation ----
@@ -519,7 +534,10 @@ public class JavaStaffDialog {
                 List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro.toString()), DIALOG_BODY_WIDTH)),
                 List.of()
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     private void showHistoryDetail(Player player, MailUIRouter router, MailMessage msg, String recipName, List<MailMessage> history) {

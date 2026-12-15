@@ -88,7 +88,10 @@ public class JavaSentDialog {
                 List.of(JavaDialogFactory.body(intro.toString(), config)),
                 List.of()
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+        DialogType dialogType = actions.isEmpty()
+                ? DialogType.notice(back)
+                : DialogType.multiAction(actions, back, 1);
+        JavaDialogFactory.show(player, base, dialogType);
     }
 
     private void showSentDetail(Player player, MailUIRouter router, MailMessage msg, String recipName, int returnPage) {
