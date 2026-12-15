@@ -63,7 +63,7 @@ permissions:
     default: op
   mmail.staff.bypass.self:
     description: Allow sending staff mail to yourself
-    default: false
+    default: op
   mmail.admin:
     description: Full administrative access and global compensation broadcasts
     default: op

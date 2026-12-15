@@ -38,10 +38,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -222,19 +224,28 @@ public class MailUIRouter {
 
         repo.searchRegisteredUsers(query, 30).thenAccept(dbUsers -> {
             List<StaffRecipientCandidate> combined = new ArrayList<>();
+            Set<String> seenNames = new HashSet<>();
             List<StaffRecipientCandidate> onlineList = new ArrayList<>(onlineMap.values());
             onlineList.sort((a, b) -> {
                 int scoreA = matchScore(a.username(), lowerQuery);
                 int scoreB = matchScore(b.username(), lowerQuery);
                 return scoreA != scoreB ? Integer.compare(scoreA, scoreB) : a.username().compareToIgnoreCase(b.username());
             });
-            combined.addAll(onlineList);
+            for (StaffRecipientCandidate onlineCandidate : onlineList) {
+                if (combined.size() >= 15) {
+                    break;
+                }
+                if (seenNames.add(onlineCandidate.username().toLowerCase(Locale.ROOT))) {
+                    combined.add(onlineCandidate);
+                }
+            }
 
             for (MailUser u : dbUsers) {
                 if (combined.size() >= 15) {
                     break;
                 }
-                if (!onlineMap.containsKey(u.uuid())) {
+                String lowerName = u.username().toLowerCase(Locale.ROOT);
+                if (!onlineMap.containsKey(u.uuid()) && seenNames.add(lowerName)) {
                     combined.add(new StaffRecipientCandidate(u.uuid(), u.username(), false, u.lastSeenAt()));
                 }
             }

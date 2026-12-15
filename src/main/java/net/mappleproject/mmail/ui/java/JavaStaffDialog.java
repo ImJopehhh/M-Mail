@@ -152,7 +152,9 @@ public class JavaStaffDialog {
 
             actions.add(JavaDialogFactory.button(
                     label, tip.toString(), wide, plugin, player, (p, view) -> {
-                        if (candidate.uuid().equals(p.getUniqueId()) && !p.hasPermission("mmail.staff.bypass.self")) {
+                        boolean isSelf = candidate.uuid().equals(p.getUniqueId())
+                                || candidate.username().equalsIgnoreCase(p.getName());
+                        if (isSelf && !p.hasPermission("mmail.staff.bypass.self")) {
                             messages.send(p, "no-permission", Map.of("permission", "mmail.staff.bypass.self"));
                             showPlayerResults(p, router, draft, candidates);
                             return;
