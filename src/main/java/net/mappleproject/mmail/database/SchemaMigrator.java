@@ -41,7 +41,8 @@ public final class SchemaMigrator {
                         deleted_by_recipient BOOLEAN NOT NULL DEFAULT FALSE,
                         deleted_by_sender BOOLEAN NOT NULL DEFAULT FALSE,
                         created_at BIGINT NOT NULL,
-                        expires_at BIGINT NULL
+                        expires_at BIGINT NULL,
+                        thread_id BIGINT NULL
                     )
                     """.formatted(autoIncPk));
 
@@ -115,12 +116,36 @@ public final class SchemaMigrator {
                     )
                     """.formatted(autoIncPk));
 
+            ensureThreadIdColumn(conn, st, sqlite);
             createIndexIfMissing(st, sqlite, "idx_mmail_users_name", "mmail_users", "username_lower");
             createIndexIfMissing(st, sqlite, "idx_mmail_msg_recip", "mmail_messages", "recipient_uuid, deleted_by_recipient, created_at");
             createIndexIfMissing(st, sqlite, "idx_mmail_msg_sender", "mmail_messages", "sender_uuid, deleted_by_sender, created_at");
+            createIndexIfMissing(st, sqlite, "idx_mmail_msg_thread", "mmail_messages", "thread_id, created_at");
             createIndexIfMissing(st, sqlite, "idx_mmail_att_mail", "mmail_attachments", "mail_id, claimed_at");
             createIndexIfMissing(st, sqlite, "idx_mmail_bc_time", "mmail_broadcasts", "created_at");
             createIndexIfMissing(st, sqlite, "idx_mmail_audit_time", "mmail_audit_log", "created_at");
+        }
+    }
+
+    private static void ensureThreadIdColumn(Connection conn, Statement st, boolean sqlite) throws SQLException {
+        boolean hasColumn = false;
+        if (sqlite) {
+            try (var rs = st.executeQuery("PRAGMA table_info(mmail_messages)")) {
+                while (rs.next()) {
+                    if ("thread_id".equalsIgnoreCase(rs.getString("name"))) {
+                        hasColumn = true;
+                        break;
+                    }
+                }
+            }
+        } else {
+            var meta = conn.getMetaData();
+            try (var rs = meta.getColumns(conn.getCatalog(), null, "mmail_messages", "thread_id")) {
+                hasColumn = rs.next();
+            }
+        }
+        if (!hasColumn) {
+            st.execute("ALTER TABLE mmail_messages ADD COLUMN thread_id BIGINT NULL");
         }
     }
 

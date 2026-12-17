@@ -6,6 +6,10 @@ import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.mappleproject.mmail.config.ConfigManager;
 import net.mappleproject.mmail.config.MessageManager;
 import net.mappleproject.mmail.model.DraftSession;
@@ -18,6 +22,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +31,10 @@ public class JavaComposeDialog {
 
     private static final int DIALOG_BODY_WIDTH = 420;
     private static final int MAX_PLAYER_RESULTS = 10;
+    private static final ClickCallback.Options REPLY_PICKER_OPTIONS = ClickCallback.Options.builder()
+            .uses(1)
+            .lifetime(Duration.ofMinutes(15))
+            .build();
 
     private final Plugin plugin;
     private final ConfigManager config;
@@ -275,5 +284,114 @@ public class JavaComposeDialog {
                 inputs
         );
         JavaDialogFactory.show(player, base, DialogType.multiAction(actions, cancel, 1));
+    }
+
+    // ---- Reply Form (DialogType.confirmation 2-Button Footer + Quoted Latest Message) ----
+    public void showReplyForm(Player player, MailUIRouter router, DraftSession draft, Runnable onCancelReturn) {
+        int wide = config.getButtonWide();
+        int half = config.getButtonWidth();
+        int maxSlots = config.resolveMaxSlots(player);
+        boolean canAttach = player.hasPermission("mmail.send.item") && config.getItemRules().enabled();
+
+        String safeTarget = TextSanitizer.escapeMiniMessage(draft.getRecipient() != null ? draft.getRecipient() : "-");
+        String statusTag = draft.isTargetOnline() ? "<green>Online</green>" : "<gray>Offline</gray>";
+        String safeSubject = TextSanitizer.escapeMiniMessage(draft.getSubject() != null ? draft.getSubject() : "");
+
+        StringBuilder intro = new StringBuilder();
+        intro.append("<color:#ffa502><b>» REPLY TO CONVERSATION «</b></color><newline>");
+        intro.append("<color:#ffa502>»</color> <gray>To:</gray> <white><b>").append(safeTarget)
+                .append("</b></white> <dark_gray>(</dark_gray>").append(statusTag).append("<dark_gray>)</dark_gray><newline>");
+        intro.append("<color:#ffa502>»</color> <gray>Subject:</gray> <white>").append(safeSubject).append("</white>");
+        if (!draft.getReplyQuoteHeader().isBlank()) {
+            intro.append("<newline><dark_gray><st>----------------------------------------</st></dark_gray><newline>");
+            intro.append(draft.getReplyQuoteHeader()).append("<newline>");
+            intro.append("<gray>").append(TextSanitizer.escapeMiniMessage(MailUiHelper.previewSnippet(draft.getReplyQuoteBody(), 220))).append("</gray>");
+        }
+        if (!draft.getItems().isEmpty()) {
+            intro.append("<newline><newline><color:#ffa502>»</color> <gray>Selected Items:</gray> <green>")
+                    .append(draft.getItems().size()).append(" / ").append(maxSlots).append(" slot(s)</green>");
+        }
+
+        List<DialogBody> bodies = new ArrayList<>();
+        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro.toString()), DIALOG_BODY_WIDTH));
+
+        if (canAttach && maxSlots > 1) {
+            Component pickerLink = JavaDialogFactory.MM.deserialize(
+                            "<gold><u>[📦 Select Multi-Items (" + draft.getItems().size() + "/" + maxSlots + ")]</u></gold>")
+                    .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Open inventory picker to attach up to " + maxSlots + " item(s)</gray>")))
+                    .clickEvent(ClickEvent.callback(audience -> {
+                        if (player.isOnline()) {
+                            router.openMultiItemPicker(player, draft, maxSlots,
+                                    saved -> showReplyForm(player, router, saved, onCancelReturn),
+                                    cancelled -> showReplyForm(player, router, cancelled, onCancelReturn));
+                        }
+                    }, REPLY_PICKER_OPTIONS));
+            bodies.add(DialogBody.plainMessage(pickerLink, DIALOG_BODY_WIDTH));
+        }
+
+        List<DialogInput> inputs = new ArrayList<>();
+        inputs.add(DialogInput.text("body", wide,
+                JavaDialogFactory.MM.deserialize("<gray>Reply Message</gray>"),
+                true, draft.getBody() != null ? draft.getBody() : "", config.getMaxBodyLength(),
+                TextDialogInput.MultilineOptions.create(null, 95)));
+
+        if (canAttach && draft.getItems().isEmpty()) {
+            inputs.add(DialogInput.bool("attach_hand",
+                    JavaDialogFactory.MM.deserialize("<gold>Attach item in main hand</gold>")).initial(false).build());
+        }
+
+        ActionButton sendBtn = JavaDialogFactory.button(
+                "<green><b>✔ Send Reply</b></green>",
+                "<gray>Send this reply into the conversation thread</gray>",
+                half, plugin, player, (p, view) -> {
+                    draft.setBody(view.getText("body"));
+
+                    boolean attachHand = Boolean.TRUE.equals(view.getBoolean("attach_hand"));
+                    if (attachHand && draft.getItems().isEmpty()) {
+                        ItemStack currentHand = p.getInventory().getItemInMainHand();
+                        if (currentHand.getType().isAir()) {
+                            messages.send(p, "item-rejected", Map.of("reason", "Your main hand is currently empty."));
+                            showReplyForm(p, router, draft, onCancelReturn);
+                            return;
+                        }
+                        ItemValidator.Result check = ItemValidator.validateItem(
+                                currentHand,
+                                p.hasPermission("mmail.send.item.bypass.limit"),
+                                p.hasPermission("mmail.send.item.bypass.blacklist"),
+                                config.getItemRules()
+                        );
+                        if (!check.valid()) {
+                            messages.send(p, "item-rejected", Map.of("reason", check.reason()));
+                            showReplyForm(p, router, draft, onCancelReturn);
+                            return;
+                        }
+                        draft.getItems().add(currentHand.clone());
+                    }
+
+                    if (draft.getBody() == null || draft.getBody().isBlank()) {
+                        messages.send(p, "invalid-input", Map.of("reason", "Reply message is required."));
+                        showReplyForm(p, router, draft, onCancelReturn);
+                        return;
+                    }
+
+                    router.confirmAndSendPlayerDraft(p, draft, () -> showReplyForm(p, router, draft, onCancelReturn));
+                }
+        );
+
+        ActionButton cancelBtn = JavaDialogFactory.button(
+                "<red><b>✕ Cancel</b></red>",
+                "<gray>Cancel reply and return to conversation</gray>",
+                half, plugin, player, (p, view) -> onCancelReturn.run()
+        );
+
+        DialogBase base = JavaDialogFactory.base(
+                JavaDialogFactory.title("MMAIL", "Reply Mail"),
+                "Reply MMail",
+                false,
+                DialogBase.DialogAfterAction.NONE,
+                bodies,
+                inputs
+        );
+        JavaDialogFactory.show(player, base, DialogType.confirmation(sendBtn, cancelBtn));
     }
 }

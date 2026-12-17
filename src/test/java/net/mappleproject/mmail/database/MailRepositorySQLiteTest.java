@@ -163,4 +163,47 @@ class MailRepositorySQLiteTest {
         assertEquals("Newer Read", inbox.get(1).subject());
         assertEquals("Older Unread", inbox.get(2).subject());
     }
+
+    @Test
+    void shouldGroupThreadedMessagesNewestFirstAndProtectThreadDeletion() throws Exception {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        repo.upsertUser(alice, "Alice", false, 1000L).join();
+        repo.upsertUser(bob, "Bob", false, 1000L).join();
+
+        long rootId = repo.createMail(alice, "Alice", bob, MailCategory.PLAYER, "Trade", "Message 1", false, null, List.of()).join();
+        Thread.sleep(5);
+        long reply1 = repo.createMail(bob, "Bob", alice, MailCategory.PLAYER, "Re: Trade", "Reply 2", false, null, List.of(), rootId).join();
+        Thread.sleep(5);
+        net.mappleproject.mmail.model.MailAttachment dummyItem = new net.mappleproject.mmail.model.MailAttachment(
+                0L, 0, new byte[]{1, 2, 3}, 0, "DIAMOND", "Diamond", 1, null, null);
+        long reply2 = repo.createMail(alice, "Alice", bob, MailCategory.PLAYER, "Re: Trade", "Reply 3 with item", false, null, List.of(dummyItem), rootId).join();
+
+        // Bob's inbox collapses the thread into 1 entry showing latest message & total visible count 3
+        List<MailMessage> bobInbox = repo.fetchInboxPage(bob, MailFilter.ALL, "", 0, 10).join();
+        assertEquals(1, bobInbox.size());
+        assertEquals(reply2, bobInbox.get(0).id());
+        assertEquals(rootId, bobInbox.get(0).effectiveThreadId());
+        assertEquals(3, bobInbox.get(0).threadCount());
+        assertEquals(1, bobInbox.get(0).unclaimedCount());
+
+        // Reading thread returns newest -> oldest
+        List<MailMessage> threadForBob = repo.fetchThreadMessages(rootId, bob).join();
+        assertEquals(3, threadForBob.size());
+        assertEquals(reply2, threadForBob.get(0).id());
+        assertEquals(reply1, threadForBob.get(1).id());
+        assertEquals(rootId, threadForBob.get(2).id());
+
+        // Mark thread read for Bob marks both rootId and reply2 as read
+        assertTrue(repo.markThreadRead(rootId, bob).join());
+        assertEquals(0, repo.fetchMailboxCounts(bob).join().unreadCount());
+
+        // Cannot delete thread while reply2 still has unclaimed attachment
+        assertTrue(!repo.softDeleteThreadByRecipient(rootId, bob).join());
+
+        // Claim attachment then delete thread for Bob
+        assertEquals(1, repo.claimMailAttachmentsAtomically(reply2, bob, System.currentTimeMillis()).join().size());
+        assertTrue(repo.softDeleteThreadByRecipient(rootId, bob).join());
+        assertTrue(repo.fetchInboxPage(bob, MailFilter.ALL, "", 0, 10).join().isEmpty());
+    }
 }

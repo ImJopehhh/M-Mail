@@ -166,17 +166,12 @@ public class MailService {
                         return CompletableFuture.completedFuture(gate);
                     }
                     Long expiresAt = computeExpiryTimestamp(req.category(), req.expireDays());
-                    return repo.createMail(
-                            req.senderUuid(),
-                            req.senderName(),
-                            recipientUuid,
-                            req.category(),
-                            subject,
-                            body,
-                            req.requiresAck(),
-                            expiresAt,
-                            serializedAttachments
-                    ).handle((mailId, err) -> {
+                    CompletableFuture<Long> createFuture = req.threadId() != null
+                            ? repo.createMail(req.senderUuid(), req.senderName(), recipientUuid, req.category(),
+                                    subject, body, req.requiresAck(), expiresAt, serializedAttachments, req.threadId())
+                            : repo.createMail(req.senderUuid(), req.senderName(), recipientUuid, req.category(),
+                                    subject, body, req.requiresAck(), expiresAt, serializedAttachments);
+                    return createFuture.handle((mailId, err) -> {
                         if (err != null) {
                             runOnMainThread(() -> {
                                 refundAction.accept(req.items());
@@ -350,6 +345,33 @@ public class MailService {
                     ? repo.softDeleteBroadcastByRecipient(mailId, player.getUniqueId(), System.currentTimeMillis())
                     : repo.softDeleteByRecipient(mailId, player.getUniqueId());
             return dbDelete.thenApply(ok -> {
+                if (ok) {
+                    refreshCountsAsync(player.getUniqueId());
+                }
+                return ok;
+            });
+        });
+    }
+
+    public CompletableFuture<Boolean> deleteThreadByRecipient(Player player, long threadId) {
+        CompletableFuture<Boolean> eventGate = new CompletableFuture<>();
+        runOnMainThread(() -> {
+            if (plugin != null && Bukkit.getServer() != null) {
+                MailDeleteEvent event = new MailDeleteEvent(player, threadId, false);
+                Bukkit.getPluginManager().callEvent(event);
+                if (event.isCancelled()) {
+                    eventGate.complete(false);
+                    return;
+                }
+            }
+            eventGate.complete(true);
+        });
+
+        return eventGate.thenCompose(allowed -> {
+            if (!allowed) {
+                return CompletableFuture.completedFuture(false);
+            }
+            return repo.softDeleteThreadByRecipient(threadId, player.getUniqueId()).thenApply(ok -> {
                 if (ok) {
                     refreshCountsAsync(player.getUniqueId());
                 }

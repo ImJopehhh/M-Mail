@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -176,6 +177,13 @@ public class MailRepository {
                                             MailCategory category, String subject, String body,
                                             boolean requiresAck, Long expiresAt,
                                             List<MailAttachment> attachments) {
+        return createMail(senderUuid, senderName, recipientUuid, category, subject, body, requiresAck, expiresAt, attachments, null);
+    }
+
+    public CompletableFuture<Long> createMail(UUID senderUuid, String senderName, UUID recipientUuid,
+                                            MailCategory category, String subject, String body,
+                                            boolean requiresAck, Long expiresAt,
+                                            List<MailAttachment> attachments, Long threadId) {
         return runAsync(() -> {
             long now = System.currentTimeMillis();
             try (Connection conn = db.getConnection()) {
@@ -184,8 +192,8 @@ public class MailRepository {
                     long mailId;
                     String insertMail = """
                             INSERT INTO mmail_messages
-                            (sender_uuid, sender_name, recipient_uuid, category, subject, body, is_read, requires_ack, acknowledged_at, deleted_by_recipient, deleted_by_sender, created_at, expires_at)
-                            VALUES (?, ?, ?, ?, ?, ?, FALSE, ?, NULL, FALSE, FALSE, ?, ?)
+                            (sender_uuid, sender_name, recipient_uuid, category, subject, body, is_read, requires_ack, acknowledged_at, deleted_by_recipient, deleted_by_sender, created_at, expires_at, thread_id)
+                            VALUES (?, ?, ?, ?, ?, ?, FALSE, ?, NULL, FALSE, FALSE, ?, ?, ?)
                             """;
                     try (PreparedStatement ps = conn.prepareStatement(insertMail, Statement.RETURN_GENERATED_KEYS)) {
                         setNullableUuid(ps, 1, senderUuid);
@@ -197,12 +205,21 @@ public class MailRepository {
                         ps.setBoolean(7, requiresAck);
                         ps.setLong(8, now);
                         setNullableLong(ps, 9, expiresAt);
+                        setNullableLong(ps, 10, threadId);
                         ps.executeUpdate();
                         try (ResultSet keys = ps.getGeneratedKeys()) {
                             if (!keys.next()) {
                                 throw new SQLException("Failed to obtain generated mail_id");
                             }
                             mailId = keys.getLong(1);
+                        }
+                    }
+
+                    if (threadId == null) {
+                        try (PreparedStatement up = conn.prepareStatement("UPDATE mmail_messages SET thread_id = ? WHERE id = ?")) {
+                            up.setLong(1, mailId);
+                            up.setLong(2, mailId);
+                            up.executeUpdate();
                         }
                     }
 
@@ -492,6 +509,117 @@ public class MailRepository {
         });
     }
 
+    public CompletableFuture<Boolean> markThreadRead(long threadId, UUID recipientUuid) {
+        return runAsync(() -> {
+            String sql = "UPDATE mmail_messages SET is_read = TRUE WHERE (thread_id = ? OR id = ?) AND recipient_uuid = ? AND is_read = FALSE";
+            try (Connection conn = db.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, threadId);
+                ps.setLong(2, threadId);
+                ps.setString(3, recipientUuid.toString());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public CompletableFuture<Boolean> softDeleteThreadByRecipient(long threadId, UUID recipientUuid) {
+        return runAsync(() -> {
+            String checkUnclaimedSql = """
+                    SELECT 1 FROM mmail_messages m
+                    JOIN mmail_attachments a ON a.mail_id = m.id
+                    WHERE (m.thread_id = ? OR m.id = ?)
+                      AND m.recipient_uuid = ?
+                      AND m.deleted_by_recipient = FALSE
+                      AND a.claimed_at IS NULL
+                    LIMIT 1
+                    """;
+            String checkUnackSql = """
+                    SELECT 1 FROM mmail_messages
+                    WHERE (thread_id = ? OR id = ?)
+                      AND recipient_uuid = ?
+                      AND deleted_by_recipient = FALSE
+                      AND requires_ack = TRUE
+                      AND acknowledged_at IS NULL
+                    LIMIT 1
+                    """;
+            String deleteSql = """
+                    UPDATE mmail_messages
+                    SET deleted_by_recipient = TRUE
+                    WHERE (thread_id = ? OR id = ?)
+                      AND recipient_uuid = ?
+                      AND deleted_by_recipient = FALSE
+                    """;
+            try (Connection conn = db.getConnection()) {
+                try (PreparedStatement ps = conn.prepareStatement(checkUnclaimedSql)) {
+                    ps.setLong(1, threadId);
+                    ps.setLong(2, threadId);
+                    ps.setString(3, recipientUuid.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            return false;
+                        }
+                    }
+                }
+                try (PreparedStatement ps = conn.prepareStatement(checkUnackSql)) {
+                    ps.setLong(1, threadId);
+                    ps.setLong(2, threadId);
+                    ps.setString(3, recipientUuid.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            return false;
+                        }
+                    }
+                }
+                try (PreparedStatement ps = conn.prepareStatement(deleteSql)) {
+                    ps.setLong(1, threadId);
+                    ps.setLong(2, threadId);
+                    ps.setString(3, recipientUuid.toString());
+                    return ps.executeUpdate() > 0;
+                }
+            }
+        });
+    }
+
+    public CompletableFuture<List<MailMessage>> fetchThreadMessages(long threadId, UUID viewerUuid) {
+        return runAsync(() -> {
+            long now = System.currentTimeMillis();
+            String sql = """
+                    SELECT * FROM mmail_messages
+                    WHERE (thread_id = ? OR id = ?)
+                      AND (expires_at IS NULL OR expires_at > ?)
+                      AND ((recipient_uuid = ? AND deleted_by_recipient = FALSE)
+                        OR (sender_uuid = ? AND deleted_by_sender = FALSE))
+                    ORDER BY created_at DESC, id DESC
+                    """;
+            try (Connection conn = db.getConnection()) {
+                List<MailMessage> raw = new ArrayList<>();
+                List<Long> ids = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setLong(1, threadId);
+                    ps.setLong(2, threadId);
+                    ps.setLong(3, now);
+                    ps.setString(4, viewerUuid.toString());
+                    ps.setString(5, viewerUuid.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            MailMessage msg = mapDirectMessage(rs, List.of());
+                            raw.add(msg);
+                            ids.add(msg.id());
+                        }
+                    }
+                }
+                Map<Long, List<MailAttachment>> attMap = fetchMailAttachmentsSync(conn, ids);
+                List<MailMessage> hydrated = new ArrayList<>(raw.size());
+                int count = raw.size();
+                for (MailMessage msg : raw) {
+                    MailMessage withAtt = withAttachments(msg, attMap.getOrDefault(msg.id(), List.of()));
+                    hydrated.add(withThreadCount(withAtt, count));
+                }
+                return hydrated;
+            }
+        });
+    }
+
     public CompletableFuture<Integer> markAllNonAckRead(UUID recipientUuid) {
         return runAsync(() -> {
             long now = System.currentTimeMillis();
@@ -664,7 +792,7 @@ public class MailRepository {
                             WHERE recipient_uuid = ?
                               AND deleted_by_recipient = FALSE
                               AND (expires_at IS NULL OR expires_at > ?)
-                            ORDER BY created_at DESC
+                            ORDER BY created_at DESC, id DESC
                             """;
                     List<MailMessage> rawDirect = new ArrayList<>();
                     List<Long> directIds = new ArrayList<>();
@@ -680,10 +808,55 @@ public class MailRepository {
                         }
                     }
                     Map<Long, List<MailAttachment>> attMap = fetchMailAttachmentsSync(conn, directIds);
+                    Map<Long, List<MailMessage>> byThread = new LinkedHashMap<>();
+                    List<Long> threadIds = new ArrayList<>();
                     for (MailMessage msg : rawDirect) {
                         MailMessage hydrated = withAttachments(msg, attMap.getOrDefault(msg.id(), List.of()));
-                        if (matchesFilterAndSearch(hydrated, filter, normSearch)) {
-                            combined.add(hydrated);
+                        long tid = hydrated.effectiveThreadId();
+                        byThread.computeIfAbsent(tid, k -> {
+                            threadIds.add(tid);
+                            return new ArrayList<>();
+                        }).add(hydrated);
+                    }
+                    Map<Long, Integer> visibleThreadCounts = fetchVisibleThreadCountsSync(conn, threadIds, recipientUuid, now);
+                    for (Map.Entry<Long, List<MailMessage>> entry : byThread.entrySet()) {
+                        List<MailMessage> msgsInThread = entry.getValue();
+                        MailMessage latest = msgsInThread.get(0);
+                        boolean anyUnread = false;
+                        boolean anyPendingAck = false;
+                        List<MailAttachment> combinedAtts = new ArrayList<>();
+                        for (MailMessage m : msgsInThread) {
+                            if (!m.read()) {
+                                anyUnread = true;
+                            }
+                            if (m.requiresAck() && !m.isAcknowledged()) {
+                                anyPendingAck = true;
+                            }
+                            combinedAtts.addAll(m.attachments());
+                        }
+                        int count = visibleThreadCounts.getOrDefault(entry.getKey(), msgsInThread.size());
+                        MailMessage grouped = new MailMessage(
+                                latest.id(),
+                                false,
+                                latest.senderUuid(),
+                                latest.senderName(),
+                                latest.recipientUuid(),
+                                latest.category(),
+                                latest.subject(),
+                                latest.body(),
+                                !anyUnread,
+                                latest.requiresAck() || anyPendingAck,
+                                anyPendingAck ? null : latest.acknowledgedAt(),
+                                latest.deletedByRecipient(),
+                                latest.deletedBySender(),
+                                latest.createdAt(),
+                                latest.expiresAt(),
+                                combinedAtts,
+                                entry.getKey(),
+                                count
+                        );
+                        if (matchesFilterAndSearch(grouped, filter, normSearch)) {
+                            combined.add(grouped);
                         }
                     }
                 }
@@ -1000,13 +1173,59 @@ public class MailRepository {
                 || msg.subject().toLowerCase(Locale.ROOT).contains(normSearch);
     }
 
+    private Map<Long, Integer> fetchVisibleThreadCountsSync(Connection conn, List<Long> threadIds,
+                                                             UUID viewerUuid, long now) throws SQLException {
+        if (threadIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(threadIds.size(), "?"));
+        String sql = """
+                SELECT COALESCE(thread_id, id) AS tid, COUNT(*) AS cnt
+                FROM mmail_messages
+                WHERE COALESCE(thread_id, id) IN (""" + placeholders + """
+                )
+                  AND (expires_at IS NULL OR expires_at > ?)
+                  AND ((recipient_uuid = ? AND deleted_by_recipient = FALSE)
+                    OR (sender_uuid = ? AND deleted_by_sender = FALSE))
+                GROUP BY COALESCE(thread_id, id)
+                """;
+        Map<Long, Integer> counts = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            int idx = 1;
+            for (Long tid : threadIds) {
+                ps.setLong(idx++, tid);
+            }
+            ps.setLong(idx++, now);
+            ps.setString(idx++, viewerUuid.toString());
+            ps.setString(idx, viewerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    counts.put(rs.getLong("tid"), rs.getInt("cnt"));
+                }
+            }
+        }
+        return counts;
+    }
+
     private static MailMessage withAttachments(MailMessage msg, List<MailAttachment> atts) {
         return new MailMessage(
                 msg.id(), msg.broadcast(), msg.senderUuid(), msg.senderName(),
                 msg.recipientUuid(), msg.category(), msg.subject(), msg.body(),
                 msg.read(), msg.requiresAck(), msg.acknowledgedAt(),
                 msg.deletedByRecipient(), msg.deletedBySender(),
-                msg.createdAt(), msg.expiresAt(), atts
+                msg.createdAt(), msg.expiresAt(), atts,
+                msg.threadId(), msg.threadCount()
+        );
+    }
+
+    private static MailMessage withThreadCount(MailMessage msg, int count) {
+        return new MailMessage(
+                msg.id(), msg.broadcast(), msg.senderUuid(), msg.senderName(),
+                msg.recipientUuid(), msg.category(), msg.subject(), msg.body(),
+                msg.read(), msg.requiresAck(), msg.acknowledgedAt(),
+                msg.deletedByRecipient(), msg.deletedBySender(),
+                msg.createdAt(), msg.expiresAt(), msg.attachments(),
+                msg.threadId(), count
         );
     }
 
@@ -1021,8 +1240,11 @@ public class MailRepository {
     }
 
     private static MailMessage mapDirectMessage(ResultSet rs, List<MailAttachment> attachments) throws SQLException {
+        long id = rs.getLong("id");
+        Long tidObj = getNullableLong(rs, "thread_id");
+        long tid = tidObj != null && tidObj > 0 ? tidObj : id;
         return new MailMessage(
-                rs.getLong("id"),
+                id,
                 false,
                 parseNullableUuid(rs.getString("sender_uuid")),
                 rs.getString("sender_name"),
@@ -1037,7 +1259,9 @@ public class MailRepository {
                 rs.getBoolean("deleted_by_sender"),
                 rs.getLong("created_at"),
                 getNullableLong(rs, "expires_at"),
-                attachments
+                attachments,
+                tid,
+                1
         );
     }
 
@@ -1047,8 +1271,9 @@ public class MailRepository {
         if (readObj != null) {
             read = rs.getBoolean("c_read");
         }
+        long id = rs.getLong("id");
         return new MailMessage(
-                rs.getLong("id"),
+                id,
                 true,
                 parseNullableUuid(rs.getString("sender_uuid")),
                 rs.getString("sender_name"),
@@ -1063,7 +1288,9 @@ public class MailRepository {
                 false,
                 rs.getLong("created_at"),
                 getNullableLong(rs, "expires_at"),
-                attachments
+                attachments,
+                id,
+                1
         );
     }
 

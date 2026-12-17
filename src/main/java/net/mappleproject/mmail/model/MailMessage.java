@@ -19,13 +19,17 @@ public record MailMessage(
         boolean deletedBySender,
         long createdAt,
         Long expiresAt,
-        List<MailAttachment> attachments
+        List<MailAttachment> attachments,
+        long threadId,
+        int threadCount
 ) {
     public MailMessage {
         attachments = attachments != null ? List.copyOf(attachments) : List.of();
         senderName = senderName != null ? senderName : "System";
         subject = subject != null ? subject : "(No Subject)";
         body = body != null ? body : "";
+        threadId = threadId > 0 ? threadId : id;
+        threadCount = Math.max(1, threadCount);
     }
 
     public boolean isAcknowledged() {
@@ -45,5 +49,9 @@ public record MailMessage(
             return false;
         }
         return !requiresAck || isAcknowledged();
+    }
+
+    public long effectiveThreadId() {
+        return threadId > 0 ? threadId : id;
     }
 }

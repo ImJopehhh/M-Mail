@@ -25,6 +25,7 @@ public final class MailSendRequest {
     private final boolean bypassCost;
     private final boolean allowFormatting;
     private final boolean allowSelfSend;
+    private final Long threadId;
 
     private MailSendRequest(Builder builder) {
         this.senderUuid = builder.senderUuid;
@@ -43,6 +44,7 @@ public final class MailSendRequest {
         this.bypassCost = builder.bypassCost;
         this.allowFormatting = builder.allowFormatting;
         this.allowSelfSend = builder.allowSelfSend;
+        this.threadId = builder.threadId;
     }
 
     public static Builder builder() {
@@ -113,6 +115,10 @@ public final class MailSendRequest {
         return allowSelfSend;
     }
 
+    public Long threadId() {
+        return threadId;
+    }
+
     public static final class Builder {
         private UUID senderUuid;
         private String senderName = "System";
@@ -130,6 +136,7 @@ public final class MailSendRequest {
         private boolean bypassCost;
         private boolean allowFormatting;
         private boolean allowSelfSend;
+        private Long threadId;
 
         public Builder sender(UUID uuid, String name) {
             this.senderUuid = uuid;
@@ -225,6 +232,11 @@ public final class MailSendRequest {
 
         public Builder allowSelfSend(boolean val) {
             this.allowSelfSend = val;
+            return this;
+        }
+
+        public Builder threadId(Long threadId) {
+            this.threadId = threadId;
             return this;
         }
 

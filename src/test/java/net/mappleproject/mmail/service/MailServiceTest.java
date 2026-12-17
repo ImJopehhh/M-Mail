@@ -128,4 +128,41 @@ class MailServiceTest {
         assertTrue(res.isSuccess());
         assertEquals(99L, res.mailId());
     }
+
+    @Test
+    void shouldForwardThreadIdWhenSendingReply() {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        when(repo.findUserByName("Target")).thenReturn(CompletableFuture.completedFuture(
+                Optional.of(new MailUser(recipient, "Target", 100L, 200L, false))
+        ));
+        when(repo.countPendingUnclaimedMailsForRecipient(recipient)).thenReturn(CompletableFuture.completedFuture(0));
+        when(repo.createMail(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), org.mockito.ArgumentMatchers.eq(55L)))
+                .thenReturn(CompletableFuture.completedFuture(123L));
+
+        MailSendRequest req = MailSendRequest.builder()
+                .sender(sender, "Sender")
+                .recipientName("Target")
+                .category(MailCategory.PLAYER)
+                .subject("Re: Trade")
+                .body("Reply text")
+                .threadId(55L)
+                .build();
+
+        MailSendResult res = service.sendMail(req, () -> true, ignored -> {}).join();
+        assertTrue(res.isSuccess());
+        assertEquals(123L, res.mailId());
+        org.mockito.Mockito.verify(repo).createMail(
+                org.mockito.ArgumentMatchers.eq(sender),
+                org.mockito.ArgumentMatchers.eq("Sender"),
+                org.mockito.ArgumentMatchers.eq(recipient),
+                org.mockito.ArgumentMatchers.eq(MailCategory.PLAYER),
+                org.mockito.ArgumentMatchers.eq("Re: Trade"),
+                org.mockito.ArgumentMatchers.eq("Reply text"),
+                org.mockito.ArgumentMatchers.eq(false),
+                any(),
+                any(),
+                org.mockito.ArgumentMatchers.eq(55L)
+        );
+    }
 }

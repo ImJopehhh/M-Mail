@@ -5,6 +5,10 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.body.PlainMessageDialogBody;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.mappleproject.mmail.config.ConfigManager;
 import net.mappleproject.mmail.model.MailAttachment;
 import net.mappleproject.mmail.model.MailCategory;
@@ -14,14 +18,25 @@ import net.mappleproject.mmail.security.ItemSerializer;
 import net.mappleproject.mmail.security.TextSanitizer;
 import net.mappleproject.mmail.ui.MailUIRouter;
 import net.mappleproject.mmail.ui.MailUiHelper;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public class JavaReadDialog {
+
+    private static final int DIALOG_BODY_WIDTH = 420;
+    private static final int ITEM_DESC_WIDTH = 240;
+    private static final int MESSAGES_PER_PAGE = 3;
+    private static final ClickCallback.Options CLICK_OPTIONS = ClickCallback.Options.builder()
+            .uses(1)
+            .lifetime(Duration.ofMinutes(15))
+            .build();
 
     private final Plugin plugin;
     private final ConfigManager config;
@@ -31,112 +46,261 @@ public class JavaReadDialog {
         this.config = config;
     }
 
-    public void show(Player player, MailUIRouter router, MailMessage msg,
+    public void show(Player player, MailUIRouter router, List<MailMessage> threadMessages, int threadPage,
                      MailFilter returnFilter, String returnSearch, int returnPage) {
-        int wide = config.getButtonWide();
-        int half = config.getButtonWidth();
-        boolean trustedFormatting = msg.category().isStaffOrSystem();
-
-        StringBuilder header = new StringBuilder();
-        header.append("<color:#ffa502><b>» ").append(msg.category().label()).append(" «</b></color><newline>");
-        header.append("<color:#ffa502>»</color> <gray>From:</gray> <yellow>").append(TextSanitizer.escapeMiniMessage(msg.senderName())).append("</yellow><newline>");
-        header.append("<color:#ffa502>»</color> <gray>Sent:</gray> <white>").append(MailUiHelper.formatFullDate(msg.createdAt())).append("</white><newline>");
-        header.append("<color:#ffa502>»</color> <gray>Subject:</gray> <white><b>")
-                .append(trustedFormatting ? msg.subject() : TextSanitizer.escapeMiniMessage(msg.subject())).append("</b></white><newline>");
-        if (msg.requiresAck()) {
-            header.append("<color:#ffa502>»</color> <gray>Confirmation:</gray> ")
-                    .append(msg.isAcknowledged() ? "<green>Acknowledged</green>" : "<red><b>Awaiting Your Acknowledgement</b></red>")
-                    .append("<newline>");
+        if (threadMessages == null || threadMessages.isEmpty()) {
+            router.openInbox(player, returnFilter, returnSearch, returnPage);
+            return;
         }
-        header.append("<dark_gray><st>--------------------------------</st></dark_gray><newline>");
-        header.append("<white>").append(trustedFormatting ? msg.body() : TextSanitizer.escapeMiniMessage(msg.body())).append("</white>");
 
-        if (!msg.attachments().isEmpty()) {
-            header.append("<newline><newline><gold><b>» ATTACHED ITEMS (Hover over icons for full details):</b></gold>");
+        int half = config.getButtonWidth();
+        UUID viewerUuid = player.getUniqueId();
+        MailMessage latest = threadMessages.get(0);
+        MailMessage root = threadMessages.get(threadMessages.size() - 1);
+
+        int totalCount = threadMessages.size();
+        int totalPages = Math.max(1, (totalCount + MESSAGES_PER_PAGE - 1) / MESSAGES_PER_PAGE);
+        int safePage = Math.max(0, Math.min(totalPages - 1, threadPage));
+        int fromIdx = safePage * MESSAGES_PER_PAGE;
+        int toIdx = Math.min(totalCount, fromIdx + MESSAGES_PER_PAGE);
+        List<MailMessage> pageSlice = threadMessages.subList(fromIdx, toIdx);
+
+        long totalUnclaimed = 0L;
+        MailMessage pendingAckMsg = null;
+        boolean hasDeletableReceived = false;
+        boolean deleteLockedByItems = false;
+        boolean deleteLockedByAck = false;
+
+        for (MailMessage m : threadMessages) {
+            boolean viewerIsRecip = m.broadcast() || viewerUuid.equals(m.recipientUuid());
+            if (viewerIsRecip) {
+                totalUnclaimed += m.unclaimedCount();
+                if (m.requiresAck() && !m.isAcknowledged() && pendingAckMsg == null) {
+                    pendingAckMsg = m;
+                }
+                if (!m.deletedByRecipient()) {
+                    if (m.hasUnclaimedItems()) {
+                        deleteLockedByItems = true;
+                    } else if (m.requiresAck() && !m.isAcknowledged()) {
+                        deleteLockedByAck = true;
+                    } else {
+                        hasDeletableReceived = true;
+                    }
+                }
+            }
+        }
+        boolean canDeleteThread = !deleteLockedByItems && !deleteLockedByAck && hasDeletableReceived;
+
+        boolean subjectTrusted = root.category().isStaffOrSystem() || player.hasPermission("mmail.send.formatting");
+        String displaySubject = root.subject().replaceFirst("^(?i)(Re:\\s*)+", "");
+        String subjectFormatted = subjectTrusted ? displaySubject : TextSanitizer.escapeMiniMessage(displaySubject);
+
+        StringBuilder headerSb = new StringBuilder();
+        headerSb.append("<color:#ffa502><b>» ").append(latest.category().label());
+        if (totalCount > 1) {
+            headerSb.append(" • THREAD (").append(totalCount).append(")");
+        }
+        headerSb.append(" «</b></color><newline>");
+        headerSb.append("<color:#ffa502>»</color> <gray>Subject:</gray> <white><b>").append(subjectFormatted).append("</b></white>");
+        if (pendingAckMsg != null) {
+            headerSb.append("<newline><red><b>! Acknowledgement Required before deletion</b></red>");
         }
 
         List<DialogBody> bodies = new ArrayList<>();
-        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(header.toString()), 420));
+        bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(headerSb.toString()), DIALOG_BODY_WIDTH));
 
-        for (MailAttachment att : msg.attachments()) {
-            ItemStack item = ItemSerializer.deserializeAttachment(att);
-            String stateText = att.isClaimed() ? "<green>[Claimed]</green>" : "<gold>[Ready to Claim]</gold>";
-            PlainMessageDialogBody desc = DialogBody.plainMessage(
-                    JavaDialogFactory.MM.deserialize("<white><b>" + TextSanitizer.escapeMiniMessage(att.displayNamePlain())
-                            + "</b></white> <gray>x" + att.amount() + "</gray> " + stateText),
-                    240
-            );
-            bodies.add(DialogBody.item(item)
-                    .description(desc)
-                    .showDecorations(true)
-                    .showTooltip(true)
-                    .width(16)
-                    .height(16)
-                    .build());
+        Component actionBar = buildHeaderActionBar(
+                player, router, latest, threadMessages, safePage, totalPages,
+                totalUnclaimed, canDeleteThread, deleteLockedByItems, deleteLockedByAck,
+                returnFilter, returnSearch, returnPage
+        );
+        if (!actionBar.equals(Component.empty())) {
+            bodies.add(DialogBody.plainMessage(actionBar, DIALOG_BODY_WIDTH));
         }
 
-        List<ActionButton> actions = new ArrayList<>();
-        if (msg.hasUnclaimedItems()) {
-            actions.add(JavaDialogFactory.button(
-                    "<gradient:#2ed573:#1e90ff><b>✔ Claim All Items (" + msg.unclaimedCount() + ")</b></gradient>",
-                    "<gray>Ensure you have enough free inventory slots; otherwise claiming aborts safely</gray>",
-                    wide, plugin, player,
-                    (p, view) -> router.claimAndRefresh(p, msg.id(), msg.broadcast(), returnFilter, returnSearch, returnPage)
-            ));
-        }
+        for (int i = 0; i < pageSlice.size(); i++) {
+            MailMessage msg = pageSlice.get(i);
+            boolean isVeryLatest = (safePage == 0 && i == 0 && totalCount > 1);
+            boolean isViewerSender = !msg.broadcast() && msg.senderUuid() != null && msg.senderUuid().equals(viewerUuid);
+            boolean trustedBody = msg.category().isStaffOrSystem();
 
-        if (msg.requiresAck() && !msg.isAcknowledged()) {
-            actions.add(JavaDialogFactory.button(
-                    "<gold><b>✔ I Understand & Acknowledge</b></gold>",
-                    "<gray>Required to confirm that you have read this official staff notice</gray>",
-                    wide, plugin, player,
-                    (p, view) -> router.acknowledgeAndRefresh(p, msg.id(), returnFilter, returnSearch, returnPage)
-            ));
-        }
+            StringBuilder msgSb = new StringBuilder();
+            msgSb.append("<dark_gray><st>----------------------------------------</st></dark_gray><newline>");
+            msgSb.append("<color:#ffa502>»</color> <yellow><b>").append(TextSanitizer.escapeMiniMessage(msg.senderName())).append("</b></yellow>");
+            if (isViewerSender) {
+                msgSb.append(" <gray>(You)</gray>");
+            }
+            msgSb.append(" <dark_gray>•</dark_gray> <white>").append(MailUiHelper.formatTime(msg.createdAt())).append("</white>");
+            if (isVeryLatest) {
+                msgSb.append(" <green>(Latest)</green>");
+            }
+            msgSb.append("<newline><white>").append(trustedBody ? msg.body() : TextSanitizer.escapeMiniMessage(msg.body())).append("</white>");
 
-        if (msg.category() == MailCategory.PLAYER) {
-            actions.add(JavaDialogFactory.button(
-                    "<aqua><b>↩ Reply</b></aqua>",
-                    "<gray>Send a reply to " + TextSanitizer.escapeMiniMessage(msg.senderName()) + "</gray>",
-                    half, plugin, player,
-                    (p, view) -> router.openCompose(p, msg.senderName())
-            ));
-        }
+            bodies.add(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(msgSb.toString()), DIALOG_BODY_WIDTH));
 
-        if (msg.canDeleteByRecipient()) {
-            actions.add(JavaDialogFactory.button(
-                    "<red><b>Delete Mail</b></red>",
-                    "<gray>Removes this mail from your inbox</gray>",
-                    msg.category() == MailCategory.PLAYER ? half : wide,
-                    plugin, player,
-                    (p, view) -> router.confirmDelete(p, msg, returnFilter, returnSearch, returnPage)
-            ));
-        } else {
-            String lockReason = msg.hasUnclaimedItems()
-                    ? "Claim all attached items first"
-                    : "Acknowledge this staff notice first";
-            actions.add(JavaDialogFactory.button(
-                    "<dark_gray><b>[Locked] Delete</b></dark_gray>",
-                    "<red>" + lockReason + "</red>",
-                    msg.category() == MailCategory.PLAYER ? half : wide,
-                    plugin, player,
-                    (p, view) -> router.openRead(p, msg.id(), msg.broadcast(), returnFilter, returnSearch, returnPage)
-            ));
+            boolean viewerCanClaim = msg.broadcast() || viewerUuid.equals(msg.recipientUuid());
+            for (MailAttachment att : msg.attachments()) {
+                ItemStack item = ItemSerializer.deserializeAttachment(att);
+                Component itemDesc = JavaDialogFactory.MM.deserialize("<white><b>"
+                        + TextSanitizer.escapeMiniMessage(att.displayNamePlain())
+                        + "</b></white> <gray>x" + att.amount() + "</gray> ");
+                if (att.isClaimed()) {
+                    itemDesc = itemDesc.append(JavaDialogFactory.MM.deserialize(
+                            viewerCanClaim ? "<green>[Claimed]</green>" : "<gray>[Claimed]</gray>"
+                    ));
+                } else if (viewerCanClaim) {
+                    Component claimLink = JavaDialogFactory.MM.deserialize("<green><u>[✔ Claim]</u></green>")
+                            .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Click to claim items from this message</gray>")))
+                            .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                                if (player.isOnline()) {
+                                    router.claimAndRefresh(player, msg.id(), msg.broadcast(), safePage, returnFilter, returnSearch, returnPage);
+                                }
+                            }), CLICK_OPTIONS));
+                    itemDesc = itemDesc.append(claimLink);
+                } else {
+                    itemDesc = itemDesc.append(JavaDialogFactory.MM.deserialize("<gray>[Sent]</gray>"));
+                }
+
+                PlainMessageDialogBody desc = DialogBody.plainMessage(itemDesc, ITEM_DESC_WIDTH);
+                bodies.add(DialogBody.item(item)
+                        .description(desc)
+                        .showDecorations(true)
+                        .showTooltip(true)
+                        .width(16)
+                        .height(16)
+                        .build());
+            }
         }
 
         ActionButton backBtn = JavaDialogFactory.button(
-                "<gray><b>« Back to Inbox</b></gray>", null, wide, plugin, player,
+                "<gray><b>« Back to Inbox</b></gray>", null, half, plugin, player,
                 (p, view) -> router.openInbox(p, returnFilter, returnSearch, returnPage)
         );
 
+        ActionButton leftBtn;
+        if (latest.category() == MailCategory.PLAYER) {
+            leftBtn = JavaDialogFactory.button(
+                    "<aqua><b>↩ Reply</b></aqua>",
+                    "<gray>Reply to continue this conversation thread</gray>",
+                    half, plugin, player,
+                    (p, view) -> router.openReply(p, threadMessages, returnFilter, returnSearch, returnPage)
+            );
+        } else if (pendingAckMsg != null) {
+            long ackId = pendingAckMsg.id();
+            leftBtn = JavaDialogFactory.button(
+                    "<gold><b>✔ Acknowledge</b></gold>",
+                    "<gray>Confirm that you have read this official staff notice</gray>",
+                    half, plugin, player,
+                    (p, view) -> router.acknowledgeAndRefresh(p, ackId, safePage, returnFilter, returnSearch, returnPage)
+            );
+        } else if (totalUnclaimed > 0) {
+            long claimCount = totalUnclaimed;
+            leftBtn = JavaDialogFactory.button(
+                    "<gradient:#2ed573:#1e90ff><b>✔ Claim All (" + claimCount + ")</b></gradient>",
+                    "<gray>Claim all pending items in your inventory</gray>",
+                    half, plugin, player,
+                    (p, view) -> router.claimThreadAll(p, threadMessages, safePage, returnFilter, returnSearch, returnPage)
+            );
+        } else if (canDeleteThread) {
+            leftBtn = JavaDialogFactory.button(
+                    "<red><b>Delete Mail</b></red>",
+                    "<gray>Remove this mail from your inbox</gray>",
+                    half, plugin, player,
+                    (p, view) -> router.confirmDeleteThread(p, latest, returnFilter, returnSearch, returnPage)
+            );
+        } else {
+            leftBtn = JavaDialogFactory.button(
+                    "<dark_gray>[Locked] Delete</dark_gray>",
+                    "<red>" + (deleteLockedByItems ? "Claim all items first" : "Acknowledge staff notice first") + "</red>",
+                    half, plugin, player, (p, view) -> {}
+            );
+        }
+
         DialogBase base = JavaDialogFactory.base(
-                JavaDialogFactory.title("MMAIL", "Read Mail #" + msg.id()),
+                JavaDialogFactory.title("MMAIL", "Read Mail #" + latest.effectiveThreadId()),
                 "Read Mail",
                 true,
                 DialogBase.DialogAfterAction.NONE,
                 bodies,
                 List.of()
         );
-        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, backBtn, 1));
+        JavaDialogFactory.show(player, base, DialogType.confirmation(leftBtn, backBtn));
+    }
+
+    private Component buildHeaderActionBar(Player player, MailUIRouter router, MailMessage latest,
+                                           List<MailMessage> threadMessages, int safePage, int totalPages,
+                                           long totalUnclaimed, boolean canDeleteThread,
+                                           boolean deleteLockedByItems, boolean deleteLockedByAck,
+                                           MailFilter returnFilter, String returnSearch, int returnPage) {
+        List<Component> parts = new ArrayList<>();
+
+        if (totalUnclaimed > 0) {
+            parts.add(JavaDialogFactory.MM.deserialize("<green><u>[✔ Claim All (" + totalUnclaimed + ")]</u></green>")
+                    .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Claim all pending items in this thread</gray>")))
+                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                        if (player.isOnline()) {
+                            router.claimThreadAll(player, threadMessages, safePage, returnFilter, returnSearch, returnPage);
+                        }
+                    }), CLICK_OPTIONS)));
+        }
+
+        if (canDeleteThread) {
+            parts.add(JavaDialogFactory.MM.deserialize("<red><u>[🗑 Delete Mail]</u></red>")
+                    .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Delete this conversation from your inbox</gray>")))
+                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                        if (player.isOnline()) {
+                            router.confirmDeleteThread(player, latest, returnFilter, returnSearch, returnPage);
+                        }
+                    }), CLICK_OPTIONS)));
+        } else if (deleteLockedByItems || deleteLockedByAck) {
+            String reason = deleteLockedByItems ? "Claim all items first" : "Acknowledge this staff notice first";
+            parts.add(JavaDialogFactory.MM.deserialize("<dark_gray>[🔒 Delete Locked]</dark_gray>")
+                    .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<red>" + reason + "</red>"))));
+        }
+
+        if (totalPages > 1) {
+            Component newer = safePage > 0
+                    ? JavaDialogFactory.MM.deserialize("<gold><u>« Newer</u></gold>")
+                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                        if (player.isOnline()) {
+                            show(player, router, threadMessages, safePage - 1, returnFilter, returnSearch, returnPage);
+                        }
+                    }), CLICK_OPTIONS))
+                    : JavaDialogFactory.MM.deserialize("<dark_gray>« Newer</dark_gray>");
+
+            Component older = safePage < totalPages - 1
+                    ? JavaDialogFactory.MM.deserialize("<gold><u>Older »</u></gold>")
+                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                        if (player.isOnline()) {
+                            show(player, router, threadMessages, safePage + 1, returnFilter, returnSearch, returnPage);
+                        }
+                    }), CLICK_OPTIONS))
+                    : JavaDialogFactory.MM.deserialize("<dark_gray>Older »</dark_gray>");
+
+            Component pageComp = newer
+                    .append(JavaDialogFactory.MM.deserialize(" <gray>" + (safePage + 1) + "/" + totalPages + "</gray> "))
+                    .append(older);
+            parts.add(pageComp);
+        }
+
+        if (parts.isEmpty()) {
+            return Component.empty();
+        }
+        Component bar = Component.empty();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) {
+                bar = bar.append(JavaDialogFactory.MM.deserialize("   "));
+            }
+            bar = bar.append(parts.get(i));
+        }
+        return bar;
+    }
+
+    private void runMain(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            Bukkit.getScheduler().runTask(plugin, task);
+        }
     }
 }

@@ -217,13 +217,17 @@ public class JavaInboxDialog {
     private DialogBody buildMailRowBody(Player player, MailUIRouter router, MailMessage msg,
                                         MailFilter activeFilter, String searchQuery, int page) {
         String badge = MailUiHelper.statusBadgeJava(msg);
-        String subjectSafe = TextSanitizer.escapeMiniMessage(MailUiHelper.previewSnippet(msg.subject(), 22));
+        String subjectSafe = TextSanitizer.escapeMiniMessage(MailUiHelper.previewSnippet(msg.subject(), 20));
         String senderSafe = TextSanitizer.escapeMiniMessage(MailUiHelper.previewSnippet(msg.senderName(), 14));
         String bodySafe = TextSanitizer.escapeMiniMessage(MailUiHelper.previewSnippet(msg.body(), 36));
+        String threadTag = msg.threadCount() > 1 ? " <aqua>(" + msg.threadCount() + ")</aqua>" : "";
 
         StringBuilder tip = new StringBuilder();
         tip.append("<color:#ffa502>»</color> <gray>Category:</gray> <white>").append(msg.category().label()).append("</white><newline>");
         tip.append("<color:#ffa502>»</color> <gray>From:</gray> <yellow>").append(senderSafe).append("</yellow><newline>");
+        if (msg.threadCount() > 1) {
+            tip.append("<color:#ffa502>»</color> <gray>Conversation:</gray> <aqua>").append(msg.threadCount()).append(" message(s)</aqua><newline>");
+        }
         tip.append("<color:#ffa502>»</color> <gray>Sent:</gray> <white>").append(MailUiHelper.formatTime(msg.createdAt())).append("</white><newline>");
         if (!msg.attachments().isEmpty()) {
             tip.append("<color:#ffa502>»</color> <gray>Attachments:</gray> <gold>").append(msg.unclaimedCount()).append(" unclaimed item(s)</gold><newline>");
@@ -231,7 +235,7 @@ public class JavaInboxDialog {
         tip.append("<gray>").append(bodySafe).append("</gray><newline><green>Click to open mail</green>");
 
         Component textComp = JavaDialogFactory.MM.deserialize(
-                        badge + " <white>" + subjectSafe + "</white> <dark_gray>• " + senderSafe + "</dark_gray>"
+                        badge + " <white>" + subjectSafe + "</white>" + threadTag + " <dark_gray>• " + senderSafe + "</dark_gray>"
                 )
                 .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize(tip.toString())))
                 .clickEvent(ClickEvent.callback(audience -> runMain(() -> {

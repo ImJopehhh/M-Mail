@@ -26,6 +26,9 @@ public final class DraftSession {
     private boolean targetOnline;
     private String selectedPresetId = "MANUAL";
     private String playerSearchQuery = "";
+    private Long threadId;
+    private String replyQuoteHeader = "";
+    private String replyQuoteBody = "";
     private final List<ItemStack> items = new ArrayList<>();
     private boolean pickerOpen;
     private boolean transitionInProgress;
@@ -132,6 +135,30 @@ public final class DraftSession {
 
     public void setPlayerSearchQuery(String playerSearchQuery) {
         this.playerSearchQuery = playerSearchQuery != null ? playerSearchQuery : "";
+    }
+
+    public Long getThreadId() {
+        return threadId;
+    }
+
+    public void setThreadId(Long threadId) {
+        this.threadId = threadId;
+    }
+
+    public String getReplyQuoteHeader() {
+        return replyQuoteHeader;
+    }
+
+    public void setReplyQuoteHeader(String replyQuoteHeader) {
+        this.replyQuoteHeader = replyQuoteHeader != null ? replyQuoteHeader : "";
+    }
+
+    public String getReplyQuoteBody() {
+        return replyQuoteBody;
+    }
+
+    public void setReplyQuoteBody(String replyQuoteBody) {
+        this.replyQuoteBody = replyQuoteBody != null ? replyQuoteBody : "";
     }
 
     public List<ItemStack> getItems() {

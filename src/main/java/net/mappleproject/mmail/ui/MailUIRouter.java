@@ -162,23 +162,113 @@ public class MailUIRouter {
     }
 
     public void openRead(Player player, long mailId, boolean broadcast, MailFilter filter, String search, int page) {
-        repo.markRead(mailId, broadcast, player.getUniqueId())
-                .thenCompose(ignored -> repo.fetchMailById(mailId, broadcast, player.getUniqueId()))
-                .thenAccept(opt -> {
-                    mailService.refreshCountsAsync(player.getUniqueId());
-                    runOnMain(player, () -> {
-                        if (opt.isEmpty()) {
-                            messages.send(player, "invalid-input", Map.of("reason", "Mail was not found or has already been removed."));
-                            openInbox(player, filter, search, page);
-                            return;
-                        }
-                        if (isBedrock(player)) {
-                            bedrockRead.show(player, this, opt.get(), filter, search, page);
-                        } else {
-                            javaRead.show(player, this, opt.get(), filter, search, page);
-                        }
+        openRead(player, mailId, broadcast, 1, filter, search, page);
+    }
+
+    public void openRead(Player player, long mailId, boolean broadcast, int threadPage, MailFilter filter, String search, int page) {
+        java.util.UUID viewer = player.getUniqueId();
+        if (broadcast) {
+            repo.markRead(mailId, true, viewer)
+                    .thenCompose(ignored -> repo.fetchMailById(mailId, true, viewer))
+                    .thenAccept(opt -> {
+                        mailService.refreshCountsAsync(viewer);
+                        runOnMain(player, () -> {
+                            if (opt.isEmpty()) {
+                                messages.send(player, "invalid-input", Map.of("reason", "Mail was not found or has already been removed."));
+                                openInbox(player, filter, search, page);
+                                return;
+                            }
+                            List<MailMessage> single = List.of(opt.get());
+                            if (isBedrock(player)) {
+                                bedrockRead.show(player, this, single, threadPage, filter, search, page);
+                            } else {
+                                javaRead.show(player, this, single, threadPage, filter, search, page);
+                            }
+                        });
                     });
-                });
+            return;
+        }
+
+        repo.fetchMailById(mailId, false, viewer).thenCompose(opt -> {
+            if (opt.isEmpty()) {
+                return java.util.concurrent.CompletableFuture.completedFuture(List.<MailMessage>of());
+            }
+            long threadId = opt.get().effectiveThreadId();
+            return repo.markThreadRead(threadId, viewer)
+                    .thenCompose(ignored -> repo.fetchThreadMessages(threadId, viewer));
+        }).thenAccept(threadMessages -> {
+            mailService.refreshCountsAsync(viewer);
+            runOnMain(player, () -> {
+                if (threadMessages.isEmpty()) {
+                    messages.send(player, "invalid-input", Map.of("reason", "Mail was not found or has already been removed."));
+                    openInbox(player, filter, search, page);
+                    return;
+                }
+                if (isBedrock(player)) {
+                    bedrockRead.show(player, this, threadMessages, threadPage, filter, search, page);
+                } else {
+                    javaRead.show(player, this, threadMessages, threadPage, filter, search, page);
+                }
+            });
+        });
+    }
+
+    public void openReply(Player player, List<MailMessage> threadMessages,
+                          MailFilter returnFilter, String returnSearch, int returnPage) {
+        if (threadMessages == null || threadMessages.isEmpty()) {
+            openInbox(player, returnFilter, returnSearch, returnPage);
+            return;
+        }
+        MailMessage latest = threadMessages.get(0);
+        MailMessage root = threadMessages.get(threadMessages.size() - 1);
+        java.util.UUID viewer = player.getUniqueId();
+
+        String recipientName = null;
+        for (MailMessage m : threadMessages) {
+            if (m.senderUuid() != null && !m.senderUuid().equals(viewer)
+                    && m.senderName() != null && !m.senderName().isBlank()) {
+                recipientName = m.senderName();
+                break;
+            }
+        }
+        if (recipientName == null) {
+            for (MailMessage m : threadMessages) {
+                if (m.recipientUuid() != null && !m.recipientUuid().equals(viewer)) {
+                    String resolved = org.bukkit.Bukkit.getOfflinePlayer(m.recipientUuid()).getName();
+                    if (resolved != null && !resolved.isBlank()) {
+                        recipientName = resolved;
+                        break;
+                    }
+                }
+            }
+        }
+        if (recipientName == null || recipientName.isBlank()) {
+            recipientName = latest.senderName();
+        }
+
+        String rawSubject = root.subject() != null && !root.subject().isBlank() ? root.subject() : latest.subject();
+        if (rawSubject == null || rawSubject.isBlank()) {
+            rawSubject = "Conversation";
+        }
+        String cleanSubject = rawSubject.replaceFirst("^(?i)(Re:\\s*)+", "").trim();
+        String reSubject = "Re: " + (cleanSubject.isBlank() ? rawSubject : cleanSubject);
+
+        DraftSession draft = new DraftSession(DraftSession.Mode.PLAYER_COMPOSE);
+        draft.setRecipient(recipientName);
+        draft.setSubject(reSubject);
+        draft.setThreadId(latest.effectiveThreadId());
+
+        boolean latestIsSelf = latest.senderUuid() != null && latest.senderUuid().equals(viewer);
+        String quoteSender = latestIsSelf ? player.getName() + " (You)" : latest.senderName();
+        draft.setReplyQuoteHeader(quoteSender + " • " + MailUiHelper.formatTime(latest.createdAt()) + " (Latest)");
+        draft.setReplyQuoteBody(latest.body());
+
+        if (isBedrock(player)) {
+            bedrockCompose.show(player, this, draft);
+        } else {
+            javaCompose.showReplyForm(player, this, draft,
+                    () -> openRead(player, latest.id(), latest.broadcast(), 1, returnFilter, returnSearch, returnPage));
+        }
     }
 
     public void openCompose(Player player, String prefilledRecipient) {
@@ -361,6 +451,10 @@ public class MailUIRouter {
     }
 
     public void claimAndRefresh(Player player, long mailId, boolean broadcast, MailFilter filter, String search, int page) {
+        claimAndRefresh(player, mailId, broadcast, 1, filter, search, page);
+    }
+
+    public void claimAndRefresh(Player player, long mailId, boolean broadcast, int threadPage, MailFilter filter, String search, int page) {
         mailService.claimAttachments(player, mailId, broadcast).thenAccept(outcome -> runOnMain(player, () -> {
             switch (outcome.status()) {
                 case SUCCESS -> messages.send(player, "mail-claimed-success", Map.of("count", String.valueOf(outcome.itemCount())));
@@ -369,35 +463,94 @@ public class MailUIRouter {
                 case IN_FLIGHT_LOCKED -> messages.send(player, "invalid-input", Map.of("reason", "Claim is already in progress, please wait a moment."));
                 default -> messages.send(player, "db-error");
             }
-            openRead(player, mailId, broadcast, filter, search, page);
+            openRead(player, mailId, broadcast, threadPage, filter, search, page);
+        }));
+    }
+
+    public void claimThreadAll(Player player, List<MailMessage> threadMessages, int threadPage,
+                               MailFilter filter, String search, int page) {
+        if (threadMessages == null || threadMessages.isEmpty()) {
+            openInbox(player, filter, search, page);
+            return;
+        }
+        MailMessage latest = threadMessages.get(0);
+        java.util.UUID viewer = player.getUniqueId();
+        List<MailMessage> targets = threadMessages.stream()
+                .filter(m -> m.hasUnclaimedItems() && (m.broadcast() || (m.recipientUuid() != null && m.recipientUuid().equals(viewer))))
+                .toList();
+        if (targets.isEmpty()) {
+            openRead(player, latest.id(), latest.broadcast(), threadPage, filter, search, page);
+            return;
+        }
+
+        java.util.concurrent.atomic.AtomicInteger claimedTotal = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger missingSlots = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger lockErrors = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        java.util.concurrent.CompletableFuture<Void> chain = java.util.concurrent.CompletableFuture.completedFuture(null);
+        for (MailMessage target : targets) {
+            chain = chain.thenCompose(ignored -> {
+                if (missingSlots.get() > 0) {
+                    return java.util.concurrent.CompletableFuture.completedFuture(null);
+                }
+                return mailService.claimAttachments(player, target.id(), target.broadcast())
+                        .thenAccept(outcome -> {
+                            switch (outcome.status()) {
+                                case SUCCESS -> claimedTotal.addAndGet(outcome.itemCount());
+                                case ABORTED_INVENTORY_FULL -> missingSlots.set(outcome.missingSlots());
+                                case IN_FLIGHT_LOCKED -> lockErrors.incrementAndGet();
+                                default -> {}
+                            }
+                        });
+            });
+        }
+
+        chain.thenRun(() -> runOnMain(player, () -> {
+            if (claimedTotal.get() > 0) {
+                messages.send(player, "mail-claimed-success", Map.of("count", String.valueOf(claimedTotal.get())));
+            }
+            if (missingSlots.get() > 0) {
+                messages.send(player, "mail-claim-aborted-full", Map.of("needed", String.valueOf(missingSlots.get())));
+            } else if (claimedTotal.get() == 0 && lockErrors.get() > 0) {
+                messages.send(player, "invalid-input", Map.of("reason", "Claim is already in progress, please wait a moment."));
+            }
+            openRead(player, latest.id(), latest.broadcast(), threadPage, filter, search, page);
         }));
     }
 
     public void acknowledgeAndRefresh(Player player, long mailId, MailFilter filter, String search, int page) {
+        acknowledgeAndRefresh(player, mailId, 1, filter, search, page);
+    }
+
+    public void acknowledgeAndRefresh(Player player, long mailId, int threadPage, MailFilter filter, String search, int page) {
         mailService.acknowledgeMail(player, mailId).thenAccept(ok -> runOnMain(player, () -> {
             if (ok) {
                 messages.send(player, "mail-acknowledged");
             }
-            openRead(player, mailId, false, filter, search, page);
+            openRead(player, mailId, false, threadPage, filter, search, page);
         }));
     }
 
     public void confirmDelete(Player player, MailMessage msg, MailFilter filter, String search, int page) {
+        confirmDeleteThread(player, msg, filter, search, page);
+    }
+
+    public void confirmDeleteThread(Player player, MailMessage msg, MailFilter filter, String search, int page) {
         String summary = "<color:#ffa502><b>» CONFIRM DELETE MAIL «</b></color><newline>"
                 + "<gray>Are you sure you want to delete <white><b>"
                 + TextSanitizer.escapeMiniMessage(msg.subject()) + "</b></white>?</gray>";
 
         showConfirm(player, "Confirm Delete", summary, List.of(),
-                () -> mailService.deleteByRecipient(player, msg.id(), msg.broadcast()).thenAccept(ok -> runOnMain(player, () -> {
+                () -> mailService.deleteThreadByRecipient(player, msg.effectiveThreadId()).thenAccept(ok -> runOnMain(player, () -> {
                     if (ok) {
                         messages.send(player, "mail-deleted");
                         openInbox(player, filter, search, page);
                     } else {
                         messages.send(player, msg.hasUnclaimedItems() ? "mail-delete-locked-items" : "mail-delete-locked-ack");
-                        openRead(player, msg.id(), msg.broadcast(), filter, search, page);
+                        openRead(player, msg.id(), msg.broadcast(), 1, filter, search, page);
                     }
                 })),
-                () -> openRead(player, msg.id(), msg.broadcast(), filter, search, page)
+                () -> openRead(player, msg.id(), msg.broadcast(), 1, filter, search, page)
         );
     }
 
@@ -418,6 +571,16 @@ public class MailUIRouter {
     }
 
     public void confirmAndSendPlayerDraft(Player player, DraftSession draft) {
+        confirmAndSendPlayerDraft(player, draft, () -> {
+            if (isBedrock(player)) {
+                bedrockCompose.show(player, this, draft);
+            } else {
+                javaCompose.showComposeForm(player, this, draft);
+            }
+        });
+    }
+
+    public void confirmAndSendPlayerDraft(Player player, DraftSession draft, Runnable onCancel) {
         if (draft.getItems().isEmpty()) {
             executePlayerDraft(player, draft);
             return;
@@ -430,13 +593,7 @@ public class MailUIRouter {
 
         showConfirm(player, "Confirm Delivery", summary, draft.getItems(),
                 () -> executePlayerDraft(player, draft),
-                () -> {
-                    if (isBedrock(player)) {
-                        bedrockCompose.show(player, this, draft);
-                    } else {
-                        javaCompose.showComposeForm(player, this, draft);
-                    }
-                });
+                onCancel);
     }
 
     private void executePlayerDraft(Player player, DraftSession draft) {
@@ -449,6 +606,7 @@ public class MailUIRouter {
                 .category(MailCategory.PLAYER)
                 .subject(draft.getSubject())
                 .body(draft.getBody())
+                .threadId(draft.getThreadId())
                 .items(draft.getItems())
                 .bypassLimits(player.hasPermission("mmail.send.item.bypass.limit"))
                 .bypassBlacklist(player.hasPermission("mmail.send.item.bypass.blacklist"))
