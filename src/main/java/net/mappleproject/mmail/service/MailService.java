@@ -214,6 +214,14 @@ public class MailService {
     }
 
     public CompletableFuture<ClaimOutcome> claimAttachments(Player player, long mailId, boolean broadcast) {
+        return claimInternal(player, mailId, null, broadcast);
+    }
+
+    public CompletableFuture<ClaimOutcome> claimAttachment(Player player, long mailId, long attachmentId, boolean broadcast) {
+        return claimInternal(player, mailId, attachmentId, broadcast);
+    }
+
+    private CompletableFuture<ClaimOutcome> claimInternal(Player player, long mailId, Long targetAttachmentId, boolean broadcast) {
         UUID playerUuid = player.getUniqueId();
         String lockKey = playerUuid + ":" + (broadcast ? "B:" : "M:") + mailId;
         if (!inFlightClaims.add(lockKey)) {
@@ -221,12 +229,26 @@ public class MailService {
         }
 
         return repo.fetchMailById(mailId, broadcast, playerUuid).thenCompose(opt -> {
-            if (opt.isEmpty() || !opt.get().hasUnclaimedItems()) {
+            if (opt.isEmpty()) {
                 inFlightClaims.remove(lockKey);
                 return CompletableFuture.completedFuture(new ClaimOutcome(ClaimOutcome.Status.ALREADY_CLAIMED_OR_EMPTY, 0, 0));
             }
             MailMessage mail = opt.get();
-            List<ItemStack> previewItems = deserializeAll(mail.attachments());
+            List<MailAttachment> targetAttachments = mail.attachments().stream()
+                    .filter(att -> !att.isClaimed() && (targetAttachmentId == null || att.id() == targetAttachmentId))
+                    .toList();
+            if (targetAttachments.isEmpty()) {
+                inFlightClaims.remove(lockKey);
+                return CompletableFuture.completedFuture(new ClaimOutcome(ClaimOutcome.Status.ALREADY_CLAIMED_OR_EMPTY, 0, 0));
+            }
+
+            List<ItemStack> previewItems;
+            try {
+                previewItems = deserializeAll(targetAttachments);
+            } catch (Throwable ex) {
+                inFlightClaims.remove(lockKey);
+                return CompletableFuture.completedFuture(new ClaimOutcome(ClaimOutcome.Status.ERROR, 0, 0));
+            }
 
             CompletableFuture<ClaimOutcome> preCheck = new CompletableFuture<>();
             runOnMainThread(() -> {
@@ -257,28 +279,43 @@ public class MailService {
                 }
 
                 long now = System.currentTimeMillis();
-                CompletableFuture<List<MailAttachment>> atomicClaim = broadcast
-                        ? repo.claimBroadcastAttachmentsAtomically(mailId, playerUuid, now)
-                        : repo.claimMailAttachmentsAtomically(mailId, playerUuid, now);
+                CompletableFuture<List<MailAttachment>> atomicClaim;
+                if (targetAttachmentId != null) {
+                    atomicClaim = broadcast
+                            ? repo.claimSingleBroadcastAttachmentAtomically(mailId, targetAttachmentId, playerUuid, now)
+                            : repo.claimSingleMailAttachmentAtomically(mailId, targetAttachmentId, playerUuid, now);
+                } else {
+                    atomicClaim = broadcast
+                            ? repo.claimBroadcastAttachmentsAtomically(mailId, playerUuid, now)
+                            : repo.claimMailAttachmentsAtomically(mailId, playerUuid, now);
+                }
 
                 return atomicClaim.thenCompose(claimedAttachments -> {
                     if (claimedAttachments.isEmpty()) {
                         inFlightClaims.remove(lockKey);
                         return CompletableFuture.completedFuture(new ClaimOutcome(ClaimOutcome.Status.ALREADY_CLAIMED_OR_EMPTY, 0, 0));
                     }
-                    List<ItemStack> itemsToGive = deserializeAll(claimedAttachments);
+                    List<Long> claimedIds = claimedAttachments.stream().map(MailAttachment::id).toList();
+                    List<ItemStack> itemsToGive;
+                    try {
+                        itemsToGive = deserializeAll(claimedAttachments);
+                    } catch (Throwable ex) {
+                        rollbackClaimIds(mailId, broadcast, playerUuid, claimedIds);
+                        inFlightClaims.remove(lockKey);
+                        return CompletableFuture.completedFuture(new ClaimOutcome(ClaimOutcome.Status.ERROR, 0, 0));
+                    }
                     CompletableFuture<ClaimOutcome> deliveryFuture = new CompletableFuture<>();
 
                     runOnMainThread(() -> {
                         try {
                             if (!player.isOnline()) {
-                                rollbackClaim(mailId, broadcast, playerUuid);
+                                rollbackClaimIds(mailId, broadcast, playerUuid, claimedIds);
                                 deliveryFuture.complete(new ClaimOutcome(ClaimOutcome.Status.ERROR, 0, 0));
                                 return;
                             }
                             int neededNow = InventoryCapacityChecker.requiredAdditionalSlots(player.getInventory().getStorageContents(), itemsToGive);
                             if (neededNow > 0) {
-                                rollbackClaim(mailId, broadcast, playerUuid);
+                                rollbackClaimIds(mailId, broadcast, playerUuid, claimedIds);
                                 deliveryFuture.complete(new ClaimOutcome(ClaimOutcome.Status.ABORTED_INVENTORY_FULL, 0, neededNow));
                                 return;
                             }
@@ -286,8 +323,10 @@ public class MailService {
                                 player.getInventory().addItem(item);
                             }
                             if (config.isAuditEnabled()) {
-                                repo.recordAudit(playerUuid, playerUuid, broadcast ? "CLAIM_BROADCAST" : "CLAIM_MAIL",
-                                        mailId, "items=" + itemsToGive.size());
+                                String auditAction = targetAttachmentId != null
+                                        ? (broadcast ? "CLAIM_BROADCAST_ITEM" : "CLAIM_MAIL_ITEM")
+                                        : (broadcast ? "CLAIM_BROADCAST" : "CLAIM_MAIL");
+                                repo.recordAudit(playerUuid, playerUuid, auditAction, mailId, "items=" + itemsToGive.size());
                             }
                             refreshCountsAsync(playerUuid);
                             deliveryFuture.complete(new ClaimOutcome(ClaimOutcome.Status.SUCCESS, itemsToGive.size(), 0));
@@ -462,11 +501,14 @@ public class MailService {
         }
     }
 
-    private void rollbackClaim(long mailId, boolean broadcast, UUID playerUuid) {
+    private void rollbackClaimIds(long mailId, boolean broadcast, UUID playerUuid, List<Long> attachmentIds) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return;
+        }
         if (broadcast) {
-            repo.rollbackBroadcastClaim(mailId, playerUuid);
+            repo.rollbackBroadcastItemClaims(mailId, attachmentIds, playerUuid);
         } else {
-            repo.rollbackMailClaim(mailId, playerUuid);
+            repo.rollbackMailAttachments(mailId, attachmentIds, playerUuid);
         }
     }
 

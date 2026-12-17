@@ -101,6 +101,22 @@ public class BedrockReadForm {
         if (totalUnclaimed > 0) {
             form.button("§a§lClaim All Items (" + totalUnclaimed + ")§r");
             actions.add(() -> router.claimThreadAll(player, threadMessages, threadPage, returnFilter, returnSearch, returnPage));
+            if (totalUnclaimed > 1) {
+                for (MailMessage msg : threadMessages) {
+                    boolean isRecipient = msg.broadcast()
+                            || (msg.recipientUuid() != null && msg.recipientUuid().equals(player.getUniqueId()));
+                    if (!isRecipient) {
+                        continue;
+                    }
+                    for (MailAttachment att : msg.attachments()) {
+                        if (att.isClaimed()) {
+                            continue;
+                        }
+                        form.button("§aClaim: §f" + BedrockTextConverter.toLegacy(att.displayNamePlain()) + " §7x" + att.amount() + "§r");
+                        actions.add(() -> router.claimItemAndRefresh(player, msg.id(), att.id(), msg.broadcast(), threadPage, returnFilter, returnSearch, returnPage));
+                    }
+                }
+            }
         }
         if (ackTarget != null) {
             long ackId = ackTarget.id();
@@ -111,9 +127,9 @@ public class BedrockReadForm {
             form.button("§b§lReply§r");
             actions.add(() -> router.openReply(player, threadMessages, returnFilter, returnSearch, returnPage));
         }
-        if (!latest.broadcast() && hasRecipientMsg && allDeletable) {
+        if ((latest.broadcast() && !latest.hasUnclaimedItems()) || (!latest.broadcast() && hasRecipientMsg && allDeletable)) {
             form.button("§c§lDelete Mail§r");
-            actions.add(() -> router.confirmDeleteThread(player, latest, returnFilter, returnSearch, returnPage));
+            actions.add(() -> router.confirmDeleteThread(player, latest, threadPage, returnFilter, returnSearch, returnPage));
         }
 
         form.button("§7« Back to Inbox§r");

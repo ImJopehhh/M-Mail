@@ -206,4 +206,101 @@ class MailRepositorySQLiteTest {
         assertTrue(repo.softDeleteThreadByRecipient(rootId, bob).join());
         assertTrue(repo.fetchInboxPage(bob, MailFilter.ALL, "", 0, 10).join().isEmpty());
     }
+
+    @Test
+    void shouldClaimSingleDirectMailItemSafelyAndProtectAgainstSpoofingAndRollbackDupe() throws Exception {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        UUID attacker = UUID.randomUUID();
+        repo.upsertUser(sender, "Sender", false, 1000L).join();
+        repo.upsertUser(recipient, "Recipient", false, 1000L).join();
+        repo.upsertUser(attacker, "Attacker", false, 1000L).join();
+
+        var item1 = new net.mappleproject.mmail.model.MailAttachment(
+                0L, 0, new byte[]{1, 2, 3}, 0, "DIAMOND", "Diamond", 1, null, null);
+        var item2 = new net.mappleproject.mmail.model.MailAttachment(
+                0L, 1, new byte[]{4, 5, 6}, 0, "EMERALD", "Emerald", 2, null, null);
+
+        long mailId = repo.createMail(sender, "Sender", recipient, MailCategory.PLAYER, "Two Items", "Body", false, null, List.of(item1, item2)).join();
+        long otherMailId = repo.createMail(sender, "Sender", attacker, MailCategory.PLAYER, "Other", "Body", false, null, List.of()).join();
+
+        MailMessage loaded = repo.fetchMailById(mailId, false, recipient).join().orElseThrow();
+        long att1Id = loaded.attachments().get(0).id();
+        long att2Id = loaded.attachments().get(1).id();
+
+        // Security: attacker cannot claim recipient's attachment & attachment cannot be claimed under wrong mailId
+        assertTrue(repo.claimSingleMailAttachmentAtomically(mailId, att1Id, attacker, 2000L).join().isEmpty());
+        assertTrue(repo.claimSingleMailAttachmentAtomically(otherMailId, att1Id, recipient, 2000L).join().isEmpty());
+
+        // Claim only item #1
+        List<MailAttachment> claimedFirst = repo.claimSingleMailAttachmentAtomically(mailId, att1Id, recipient, 2100L).join();
+        assertEquals(1, claimedFirst.size());
+        assertEquals(att1Id, claimedFirst.get(0).id());
+
+        // Cannot re-claim item #1 or delete mail while item #2 is still unclaimed
+        assertTrue(repo.claimSingleMailAttachmentAtomically(mailId, att1Id, recipient, 2200L).join().isEmpty());
+        assertTrue(!repo.softDeleteByRecipient(mailId, recipient).join());
+
+        // Claim All claims ONLY remaining item #2 (never dupes item #1)
+        List<MailAttachment> claimedRest = repo.claimMailAttachmentsAtomically(mailId, recipient, 2300L).join();
+        assertEquals(1, claimedRest.size());
+        assertEquals(att2Id, claimedRest.get(0).id());
+
+        // Rolling back ONLY item #2 keeps item #1 claimed
+        repo.rollbackMailAttachments(mailId, List.of(att2Id), recipient).join();
+        MailMessage afterRollback = repo.fetchMailById(mailId, false, recipient).join().orElseThrow();
+        assertTrue(afterRollback.attachments().get(0).isClaimed());
+        assertTrue(!afterRollback.attachments().get(1).isClaimed());
+
+        // Claim item #2 -> now mail can be deleted
+        assertEquals(1, repo.claimSingleMailAttachmentAtomically(mailId, att2Id, recipient, 2400L).join().size());
+        assertTrue(repo.softDeleteByRecipient(mailId, recipient).join());
+    }
+
+    @Test
+    void shouldClaimBroadcastItemsIndividuallyAndPreventConcurrentDoubleClaim() throws Exception {
+        UUID admin = UUID.randomUUID();
+        UUID playerA = UUID.randomUUID();
+        UUID playerB = UUID.randomUUID();
+        repo.upsertUser(playerA, "PlayerA", false, 1000L).join();
+        repo.upsertUser(playerB, "PlayerB", false, 1000L).join();
+
+        var item1 = new net.mappleproject.mmail.model.MailAttachment(
+                0L, 0, new byte[]{1, 2}, 0, "GOLD_INGOT", "Gold", 3, null, null);
+        var item2 = new net.mappleproject.mmail.model.MailAttachment(
+                0L, 1, new byte[]{3, 4}, 0, "IRON_INGOT", "Iron", 5, null, null);
+
+        long bcId = repo.createBroadcast(admin, "Admin", MailCategory.ADMIN_BROADCAST, "Rewards", "Gift",
+                BroadcastScope.ALL_REGISTERED, 5000L, 0L, null, List.of(item1, item2)).join();
+
+        MailMessage bcForA = repo.fetchMailById(bcId, true, playerA).join().orElseThrow();
+        long att1Id = bcForA.attachments().get(0).id();
+        long att2Id = bcForA.attachments().get(1).id();
+
+        // Concurrent race on broadcast item #1 for playerA: only 1 claim may succeed
+        var f1 = repo.claimSingleBroadcastAttachmentAtomically(bcId, att1Id, playerA, 6000L);
+        var f2 = repo.claimSingleBroadcastAttachmentAtomically(bcId, att1Id, playerA, 6001L);
+        java.util.concurrent.CompletableFuture.allOf(f1, f2).join();
+        assertEquals(1, f1.join().size() + f2.join().size());
+
+        // PlayerA sees 1 claimed / 1 unclaimed; PlayerB still sees 2 unclaimed
+        MailMessage aAfter = repo.fetchMailById(bcId, true, playerA).join().orElseThrow();
+        MailMessage bAfter = repo.fetchMailById(bcId, true, playerB).join().orElseThrow();
+        assertEquals(1L, aAfter.unclaimedCount());
+        assertEquals(2L, bAfter.unclaimedCount());
+
+        // PlayerA cannot delete broadcast while item #2 is unclaimed
+        assertTrue(!repo.softDeleteBroadcastByRecipient(bcId, playerA, 6100L).join());
+
+        // Rollback isolation check for broadcast item #2
+        List<MailAttachment> remainingClaim = repo.claimBroadcastAttachmentsAtomically(bcId, playerA, 6200L).join();
+        assertEquals(1, remainingClaim.size());
+        assertEquals(att2Id, remainingClaim.get(0).id());
+        repo.rollbackBroadcastItemClaims(bcId, List.of(att2Id), playerA).join();
+        assertEquals(1L, repo.fetchMailById(bcId, true, playerA).join().orElseThrow().unclaimedCount());
+
+        // Claim item #2 -> now playerA can delete broadcast
+        assertEquals(1, repo.claimSingleBroadcastAttachmentAtomically(bcId, att2Id, playerA, 6300L).join().size());
+        assertTrue(repo.softDeleteBroadcastByRecipient(bcId, playerA, 6400L).join());
+    }
 }

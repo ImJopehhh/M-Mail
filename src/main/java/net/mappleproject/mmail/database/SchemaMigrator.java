@@ -105,6 +105,18 @@ public final class SchemaMigrator {
                     """);
 
             st.execute("""
+                    CREATE TABLE IF NOT EXISTS mmail_broadcast_item_claims (
+                        broadcast_id BIGINT NOT NULL,
+                        attachment_id BIGINT NOT NULL,
+                        player_uuid CHAR(36) NOT NULL,
+                        claimed_at BIGINT NOT NULL,
+                        PRIMARY KEY (attachment_id, player_uuid),
+                        CONSTRAINT fk_mmail_bc_ic_bc FOREIGN KEY (broadcast_id) REFERENCES mmail_broadcasts(id) ON DELETE CASCADE,
+                        CONSTRAINT fk_mmail_bc_ic_att FOREIGN KEY (attachment_id) REFERENCES mmail_broadcast_attachments(id) ON DELETE CASCADE
+                    )
+                    """);
+
+            st.execute("""
                     CREATE TABLE IF NOT EXISTS mmail_audit_log (
                         id %s,
                         actor_uuid CHAR(36) NULL,
@@ -123,6 +135,7 @@ public final class SchemaMigrator {
             createIndexIfMissing(st, sqlite, "idx_mmail_msg_thread", "mmail_messages", "thread_id, created_at");
             createIndexIfMissing(st, sqlite, "idx_mmail_att_mail", "mmail_attachments", "mail_id, claimed_at");
             createIndexIfMissing(st, sqlite, "idx_mmail_bc_time", "mmail_broadcasts", "created_at");
+            createIndexIfMissing(st, sqlite, "idx_mmail_bc_ic_lookup", "mmail_broadcast_item_claims", "broadcast_id, player_uuid");
             createIndexIfMissing(st, sqlite, "idx_mmail_audit_time", "mmail_audit_log", "created_at");
         }
     }

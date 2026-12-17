@@ -32,7 +32,7 @@ public class JavaReadDialog {
 
     private static final int DIALOG_BODY_WIDTH = 420;
     private static final int ITEM_DESC_WIDTH = 240;
-    private static final int MESSAGES_PER_PAGE = 3;
+    static final int MESSAGES_PER_PAGE = 6;
     private static final ClickCallback.Options CLICK_OPTIONS = ClickCallback.Options.builder()
             .uses(1)
             .lifetime(Duration.ofMinutes(15))
@@ -149,11 +149,11 @@ public class JavaReadDialog {
                             viewerCanClaim ? "<green>[Claimed]</green>" : "<gray>[Claimed]</gray>"
                     ));
                 } else if (viewerCanClaim) {
-                    Component claimLink = JavaDialogFactory.MM.deserialize("<green><u>[✔ Claim]</u></green>")
-                            .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Click to claim items from this message</gray>")))
+                    Component claimLink = JavaDialogFactory.MM.deserialize("<green><b><u>[✔ Claim]</u></b></green>")
+                            .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Click to claim only this item</gray>")))
                             .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
                                 if (player.isOnline()) {
-                                    router.claimAndRefresh(player, msg.id(), msg.broadcast(), safePage, returnFilter, returnSearch, returnPage);
+                                    router.claimItemAndRefresh(player, msg.id(), att.id(), msg.broadcast(), safePage, returnFilter, returnSearch, returnPage);
                                 }
                             }), CLICK_OPTIONS));
                     itemDesc = itemDesc.append(claimLink);
@@ -235,57 +235,56 @@ public class JavaReadDialog {
         List<Component> parts = new ArrayList<>();
 
         if (totalUnclaimed > 0) {
-            parts.add(JavaDialogFactory.MM.deserialize("<green><u>[✔ Claim All (" + totalUnclaimed + ")]</u></green>")
+            parts.add(JavaDialogFactory.MM.deserialize("<green><b><u>[✔ Claim All (" + totalUnclaimed + ")]</u></b></green>")
                     .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Claim all pending items in this thread</gray>")))
                     .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
                         if (player.isOnline()) {
                             router.claimThreadAll(player, threadMessages, safePage, returnFilter, returnSearch, returnPage);
                         }
                     }), CLICK_OPTIONS)));
+        } else {
+            parts.add(JavaDialogFactory.MM.deserialize("<dark_gray><b><!underlined>[✔ Claim All]</!underlined></b></dark_gray>")
+                    .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>No unclaimed items in this thread</gray>"))));
         }
 
         if (canDeleteThread) {
-            parts.add(JavaDialogFactory.MM.deserialize("<red><u>[🗑 Delete Mail]</u></red>")
+            parts.add(JavaDialogFactory.MM.deserialize("<red><b><u>[🗑 Delete Mail]</u></b></red>")
                     .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Delete this conversation from your inbox</gray>")))
                     .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
                         if (player.isOnline()) {
-                            router.confirmDeleteThread(player, latest, returnFilter, returnSearch, returnPage);
+                            router.confirmDeleteThread(player, latest, safePage, returnFilter, returnSearch, returnPage);
                         }
                     }), CLICK_OPTIONS)));
-        } else if (deleteLockedByItems || deleteLockedByAck) {
-            String reason = deleteLockedByItems ? "Claim all items first" : "Acknowledge this staff notice first";
-            parts.add(JavaDialogFactory.MM.deserialize("<dark_gray>[🔒 Delete Locked]</dark_gray>")
+        } else {
+            String reason = deleteLockedByItems
+                    ? "Claim all items first"
+                    : (deleteLockedByAck ? "Acknowledge this staff notice first" : "Only received mail can be deleted here");
+            parts.add(JavaDialogFactory.MM.deserialize("<dark_gray><b><!underlined>[🗑 Delete Mail]</!underlined></b></dark_gray>")
                     .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<red>" + reason + "</red>"))));
         }
 
-        if (totalPages > 1) {
-            Component newer = safePage > 0
-                    ? JavaDialogFactory.MM.deserialize("<gold><u>« Newer</u></gold>")
-                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
-                        if (player.isOnline()) {
-                            show(player, router, threadMessages, safePage - 1, returnFilter, returnSearch, returnPage);
-                        }
-                    }), CLICK_OPTIONS))
-                    : JavaDialogFactory.MM.deserialize("<dark_gray>« Newer</dark_gray>");
+        Component newer = safePage > 0
+                ? JavaDialogFactory.MM.deserialize("<gold><b><u>« Newer</u></b></gold>")
+                .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Go to page " + safePage + "</gray>")))
+                .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                    if (player.isOnline()) {
+                        show(player, router, threadMessages, safePage - 1, returnFilter, returnSearch, returnPage);
+                    }
+                }), CLICK_OPTIONS))
+                : JavaDialogFactory.MM.deserialize("<dark_gray><b><!underlined>« Newer</!underlined></b></dark_gray>");
 
-            Component older = safePage < totalPages - 1
-                    ? JavaDialogFactory.MM.deserialize("<gold><u>Older »</u></gold>")
-                    .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
-                        if (player.isOnline()) {
-                            show(player, router, threadMessages, safePage + 1, returnFilter, returnSearch, returnPage);
-                        }
-                    }), CLICK_OPTIONS))
-                    : JavaDialogFactory.MM.deserialize("<dark_gray>Older »</dark_gray>");
+        Component older = safePage < totalPages - 1
+                ? JavaDialogFactory.MM.deserialize("<gold><b><u>Older »</u></b></gold>")
+                .hoverEvent(HoverEvent.showText(JavaDialogFactory.MM.deserialize("<gray>Go to page " + (safePage + 2) + "</gray>")))
+                .clickEvent(ClickEvent.callback(audience -> runMain(() -> {
+                    if (player.isOnline()) {
+                        show(player, router, threadMessages, safePage + 1, returnFilter, returnSearch, returnPage);
+                    }
+                }), CLICK_OPTIONS))
+                : JavaDialogFactory.MM.deserialize("<dark_gray><b><!underlined>Older »</!underlined></b></dark_gray>");
 
-            Component pageComp = newer
-                    .append(JavaDialogFactory.MM.deserialize(" <gray>" + (safePage + 1) + "/" + totalPages + "</gray> "))
-                    .append(older);
-            parts.add(pageComp);
-        }
+        parts.add(buildPageSwitcher(safePage, totalPages, newer, older));
 
-        if (parts.isEmpty()) {
-            return Component.empty();
-        }
         Component bar = Component.empty();
         for (int i = 0; i < parts.size(); i++) {
             if (i > 0) {
@@ -294,6 +293,22 @@ public class JavaReadDialog {
             bar = bar.append(parts.get(i));
         }
         return bar;
+    }
+
+    static Component buildPageSwitcher(int safePage, int totalPages, Component newerOverride, Component olderOverride) {
+        Component newer = newerOverride != null
+                ? newerOverride
+                : JavaDialogFactory.MM.deserialize("<dark_gray><b><!underlined>« Newer</!underlined></b></dark_gray>");
+        Component counter = JavaDialogFactory.MM.deserialize(
+                "<reset><!bold><!underlined><gray> " + (safePage + 1) + "/" + totalPages + " </gray></!underlined></!bold>"
+        );
+        Component older = olderOverride != null
+                ? olderOverride
+                : JavaDialogFactory.MM.deserialize("<dark_gray><b><!underlined>Older »</!underlined></b></dark_gray>");
+        return Component.empty()
+                .append(newer)
+                .append(counter)
+                .append(older);
     }
 
     private void runMain(Runnable task) {

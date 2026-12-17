@@ -353,31 +353,112 @@ public class MailRepository {
             try (Connection conn = db.getConnection()) {
                 conn.setAutoCommit(false);
                 try {
+                    String findUnclaimed = """
+                            SELECT a.id FROM mmail_attachments a
+                            JOIN mmail_messages m ON m.id = a.mail_id
+                            WHERE a.mail_id = ?
+                              AND a.claimed_at IS NULL
+                              AND m.recipient_uuid = ?
+                              AND m.deleted_by_recipient = FALSE
+                              AND (m.expires_at IS NULL OR m.expires_at > ?)
+                            ORDER BY a.slot_index ASC
+                            """;
+                    List<Long> targetIds = new ArrayList<>();
+                    try (PreparedStatement ps = conn.prepareStatement(findUnclaimed)) {
+                        ps.setLong(1, mailId);
+                        ps.setString(2, claimantUuid.toString());
+                        ps.setLong(3, claimTime);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                targetIds.add(rs.getLong(1));
+                            }
+                        }
+                    }
+                    if (targetIds.isEmpty()) {
+                        conn.commit();
+                        return List.of();
+                    }
+
+                    List<MailAttachment> newlyClaimed = new ArrayList<>();
+                    String claimOneSql = "UPDATE mmail_attachments SET claimed_at = ?, claimed_by = ? WHERE id = ? AND mail_id = ? AND claimed_at IS NULL";
+                    List<Long> claimedIds = new ArrayList<>();
+                    try (PreparedStatement ps = conn.prepareStatement(claimOneSql)) {
+                        for (Long attId : targetIds) {
+                            ps.setLong(1, claimTime);
+                            ps.setString(2, claimantUuid.toString());
+                            ps.setLong(3, attId);
+                            ps.setLong(4, mailId);
+                            if (ps.executeUpdate() > 0) {
+                                claimedIds.add(attId);
+                            }
+                        }
+                    }
+                    if (claimedIds.isEmpty()) {
+                        conn.commit();
+                        return List.of();
+                    }
+                    for (MailAttachment att : fetchMailAttachmentsSync(conn, List.of(mailId)).getOrDefault(mailId, List.of())) {
+                        if (claimedIds.contains(att.id())) {
+                            newlyClaimed.add(att);
+                        }
+                    }
+                    try (PreparedStatement readPs = conn.prepareStatement("UPDATE mmail_messages SET is_read = TRUE WHERE id = ?")) {
+                        readPs.setLong(1, mailId);
+                        readPs.executeUpdate();
+                    }
+                    conn.commit();
+                    return newlyClaimed;
+                } catch (Throwable t) {
+                    conn.rollback();
+                    throw t;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
+            }
+        });
+    }
+
+    public CompletableFuture<List<MailAttachment>> claimSingleMailAttachmentAtomically(
+            long mailId, long attachmentId, UUID claimantUuid, long claimTime) {
+        return runAsync(() -> {
+            try (Connection conn = db.getConnection()) {
+                conn.setAutoCommit(false);
+                try {
                     String verifyAndClaim = """
                             UPDATE mmail_attachments
                             SET claimed_at = ?, claimed_by = ?
-                            WHERE mail_id = ?
+                            WHERE id = ?
+                              AND mail_id = ?
                               AND claimed_at IS NULL
                               AND EXISTS (
                                   SELECT 1 FROM mmail_messages m
                                   WHERE m.id = mmail_attachments.mail_id
                                     AND m.recipient_uuid = ?
                                     AND m.deleted_by_recipient = FALSE
+                                    AND (m.expires_at IS NULL OR m.expires_at > ?)
                               )
                             """;
                     int affected;
                     try (PreparedStatement ps = conn.prepareStatement(verifyAndClaim)) {
                         ps.setLong(1, claimTime);
                         ps.setString(2, claimantUuid.toString());
-                        ps.setLong(3, mailId);
-                        ps.setString(4, claimantUuid.toString());
+                        ps.setLong(3, attachmentId);
+                        ps.setLong(4, mailId);
+                        ps.setString(5, claimantUuid.toString());
+                        ps.setLong(6, claimTime);
                         affected = ps.executeUpdate();
                     }
-                    if (affected <= 0) {
+                    if (affected != 1) {
                         conn.commit();
                         return List.of();
                     }
-                    List<MailAttachment> claimed = fetchMailAttachmentsSync(conn, List.of(mailId)).getOrDefault(mailId, List.of());
+                    List<MailAttachment> claimed = new ArrayList<>(1);
+                    for (MailAttachment att : fetchMailAttachmentsSync(conn, List.of(mailId)).getOrDefault(mailId, List.of())) {
+                        if (att.id() == attachmentId) {
+                            claimed.add(att);
+                            break;
+                        }
+                    }
                     try (PreparedStatement readPs = conn.prepareStatement("UPDATE mmail_messages SET is_read = TRUE WHERE id = ?")) {
                         readPs.setLong(1, mailId);
                         readPs.executeUpdate();
@@ -407,54 +488,163 @@ public class MailRepository {
         });
     }
 
+    public CompletableFuture<Void> rollbackMailAttachments(long mailId, List<Long> attachmentIds, UUID claimantUuid) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return runAsync(() -> {
+            String placeholders = String.join(",", Collections.nCopies(attachmentIds.size(), "?"));
+            String sql = "UPDATE mmail_attachments SET claimed_at = NULL, claimed_by = NULL WHERE mail_id = ? AND claimed_by = ? AND id IN (" + placeholders + ")";
+            try (Connection conn = db.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setLong(1, mailId);
+                ps.setString(2, claimantUuid.toString());
+                for (int i = 0; i < attachmentIds.size(); i++) {
+                    ps.setLong(3 + i, attachmentIds.get(i));
+                }
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     public CompletableFuture<List<MailAttachment>> claimBroadcastAttachmentsAtomically(long broadcastId, UUID playerUuid, long claimTime) {
         return runAsync(() -> {
             try (Connection conn = db.getConnection()) {
                 conn.setAutoCommit(false);
                 try {
-                    // Verify user meets broadcast eligibility before recording claim
-                    String eligibilitySql = """
-                            SELECT 1 FROM mmail_broadcasts b
-                            JOIN mmail_users u ON u.uuid = ?
-                            WHERE b.id = ?
-                              AND u.first_joined_at <= b.registered_before_ts
-                              AND u.last_seen_at >= b.active_since_ts
-                              AND (b.expires_at IS NULL OR b.expires_at > ?)
-                            """;
-                    try (PreparedStatement check = conn.prepareStatement(eligibilitySql)) {
-                        check.setString(1, playerUuid.toString());
-                        check.setLong(2, broadcastId);
-                        check.setLong(3, claimTime);
-                        try (ResultSet rs = check.executeQuery()) {
-                            if (!rs.next()) {
-                                conn.commit();
-                                return List.of();
-                            }
-                        }
-                    }
-
-                    insertIgnoreBroadcastClaimSync(conn, broadcastId, playerUuid);
-
-                    String claimSql = """
-                            UPDATE mmail_broadcast_claims
-                            SET claimed_at = ?, is_read = TRUE
-                            WHERE broadcast_id = ? AND player_uuid = ? AND claimed_at IS NULL AND deleted_at IS NULL
-                            """;
-                    int affected;
-                    try (PreparedStatement ps = conn.prepareStatement(claimSql)) {
-                        ps.setLong(1, claimTime);
-                        ps.setLong(2, broadcastId);
-                        ps.setString(3, playerUuid.toString());
-                        affected = ps.executeUpdate();
-                    }
-                    if (affected <= 0) {
+                    if (!isBroadcastClaimableSync(conn, broadcastId, playerUuid, claimTime)) {
                         conn.commit();
                         return List.of();
                     }
-                    List<MailAttachment> claimed = fetchBroadcastAttachmentsSync(conn, List.of(broadcastId), Map.of(broadcastId, claimTime), playerUuid)
-                            .getOrDefault(broadcastId, List.of());
+                    String remainingSql = """
+                            SELECT a.* FROM mmail_broadcast_attachments a
+                            WHERE a.broadcast_id = ?
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM mmail_broadcast_item_claims ic
+                                  WHERE ic.attachment_id = a.id AND ic.player_uuid = ?
+                              )
+                            ORDER BY a.slot_index ASC
+                            """;
+                    List<MailAttachment> toClaim = new ArrayList<>();
+                    try (PreparedStatement ps = conn.prepareStatement(remainingSql)) {
+                        ps.setLong(1, broadcastId);
+                        ps.setString(2, playerUuid.toString());
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                toClaim.add(new MailAttachment(
+                                        rs.getLong("id"),
+                                        rs.getInt("slot_index"),
+                                        rs.getBytes("item_bytes"),
+                                        rs.getInt("data_version"),
+                                        rs.getString("material_hint"),
+                                        rs.getString("display_name_plain"),
+                                        rs.getInt("amount"),
+                                        claimTime,
+                                        playerUuid
+                                ));
+                            }
+                        }
+                    }
+                    List<MailAttachment> newlyClaimed = new ArrayList<>();
+                    for (MailAttachment att : toClaim) {
+                        if (insertIgnoreBroadcastItemClaimSync(conn, broadcastId, att.id(), playerUuid, claimTime)) {
+                            newlyClaimed.add(att);
+                        }
+                    }
+                    if (newlyClaimed.isEmpty()) {
+                        conn.commit();
+                        return List.of();
+                    }
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "UPDATE mmail_broadcast_claims SET claimed_at = ?, is_read = TRUE WHERE broadcast_id = ? AND player_uuid = ? AND claimed_at IS NULL AND deleted_at IS NULL")) {
+                        ps.setLong(1, claimTime);
+                        ps.setLong(2, broadcastId);
+                        ps.setString(3, playerUuid.toString());
+                        ps.executeUpdate();
+                    }
                     conn.commit();
-                    return claimed;
+                    return newlyClaimed;
+                } catch (Throwable t) {
+                    conn.rollback();
+                    throw t;
+                } finally {
+                    conn.setAutoCommit(true);
+                }
+            }
+        });
+    }
+
+    public CompletableFuture<List<MailAttachment>> claimSingleBroadcastAttachmentAtomically(
+            long broadcastId, long attachmentId, UUID playerUuid, long claimTime) {
+        return runAsync(() -> {
+            try (Connection conn = db.getConnection()) {
+                conn.setAutoCommit(false);
+                try {
+                    if (!isBroadcastClaimableSync(conn, broadcastId, playerUuid, claimTime)) {
+                        conn.commit();
+                        return List.of();
+                    }
+                    String attSql = "SELECT * FROM mmail_broadcast_attachments WHERE id = ? AND broadcast_id = ?";
+                    MailAttachment target = null;
+                    try (PreparedStatement ps = conn.prepareStatement(attSql)) {
+                        ps.setLong(1, attachmentId);
+                        ps.setLong(2, broadcastId);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (rs.next()) {
+                                target = new MailAttachment(
+                                        rs.getLong("id"),
+                                        rs.getInt("slot_index"),
+                                        rs.getBytes("item_bytes"),
+                                        rs.getInt("data_version"),
+                                        rs.getString("material_hint"),
+                                        rs.getString("display_name_plain"),
+                                        rs.getInt("amount"),
+                                        claimTime,
+                                        playerUuid
+                                );
+                            }
+                        }
+                    }
+                    if (target == null || !insertIgnoreBroadcastItemClaimSync(conn, broadcastId, attachmentId, playerUuid, claimTime)) {
+                        conn.commit();
+                        return List.of();
+                    }
+                    try (PreparedStatement readPs = conn.prepareStatement(
+                            "UPDATE mmail_broadcast_claims SET is_read = TRUE WHERE broadcast_id = ? AND player_uuid = ? AND deleted_at IS NULL")) {
+                        readPs.setLong(1, broadcastId);
+                        readPs.setString(2, playerUuid.toString());
+                        readPs.executeUpdate();
+                    }
+                    String countRemainingSql = """
+                            SELECT COUNT(*) FROM mmail_broadcast_attachments a
+                            WHERE a.broadcast_id = ?
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM mmail_broadcast_item_claims ic
+                                  WHERE ic.attachment_id = a.id AND ic.player_uuid = ?
+                              )
+                            """;
+                    int remaining = 1;
+                    try (PreparedStatement ps = conn.prepareStatement(countRemainingSql)) {
+                        ps.setLong(1, broadcastId);
+                        ps.setString(2, playerUuid.toString());
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (rs.next()) {
+                                remaining = rs.getInt(1);
+                            }
+                        }
+                    }
+                    if (remaining == 0) {
+                        try (PreparedStatement ps = conn.prepareStatement(
+                                "UPDATE mmail_broadcast_claims SET claimed_at = ?, is_read = TRUE WHERE broadcast_id = ? AND player_uuid = ? AND claimed_at IS NULL AND deleted_at IS NULL")) {
+                            ps.setLong(1, claimTime);
+                            ps.setLong(2, broadcastId);
+                            ps.setString(3, playerUuid.toString());
+                            ps.executeUpdate();
+                        }
+                    }
+                    conn.commit();
+                    return List.of(target);
                 } catch (Throwable t) {
                     conn.rollback();
                     throw t;
@@ -473,6 +663,32 @@ public class MailRepository {
                 ps.setLong(1, broadcastId);
                 ps.setString(2, playerUuid.toString());
                 ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public CompletableFuture<Void> rollbackBroadcastItemClaims(long broadcastId, List<Long> attachmentIds, UUID playerUuid) {
+        if (attachmentIds == null || attachmentIds.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return runAsync(() -> {
+            String placeholders = String.join(",", Collections.nCopies(attachmentIds.size(), "?"));
+            String deleteSql = "DELETE FROM mmail_broadcast_item_claims WHERE broadcast_id = ? AND player_uuid = ? AND attachment_id IN (" + placeholders + ")";
+            try (Connection conn = db.getConnection()) {
+                try (PreparedStatement ps = conn.prepareStatement(deleteSql)) {
+                    ps.setLong(1, broadcastId);
+                    ps.setString(2, playerUuid.toString());
+                    for (int i = 0; i < attachmentIds.size(); i++) {
+                        ps.setLong(3 + i, attachmentIds.get(i));
+                    }
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement("UPDATE mmail_broadcast_claims SET claimed_at = NULL WHERE broadcast_id = ? AND player_uuid = ?")) {
+                    ps.setLong(1, broadcastId);
+                    ps.setString(2, playerUuid.toString());
+                    ps.executeUpdate();
+                }
             }
             return null;
         });
@@ -1078,6 +1294,52 @@ public class MailRepository {
         });
     }
 
+    private boolean isBroadcastClaimableSync(Connection conn, long broadcastId, UUID playerUuid, long now) throws SQLException {
+        String eligibilitySql = """
+                SELECT 1 FROM mmail_broadcasts b
+                JOIN mmail_users u ON u.uuid = ?
+                WHERE b.id = ?
+                  AND u.first_joined_at <= b.registered_before_ts
+                  AND u.last_seen_at >= b.active_since_ts
+                  AND (b.expires_at IS NULL OR b.expires_at > ?)
+                """;
+        try (PreparedStatement check = conn.prepareStatement(eligibilitySql)) {
+            check.setString(1, playerUuid.toString());
+            check.setLong(2, broadcastId);
+            check.setLong(3, now);
+            try (ResultSet rs = check.executeQuery()) {
+                if (!rs.next()) {
+                    return false;
+                }
+            }
+        }
+        insertIgnoreBroadcastClaimSync(conn, broadcastId, playerUuid);
+        String statusSql = "SELECT claimed_at, deleted_at FROM mmail_broadcast_claims WHERE broadcast_id = ? AND player_uuid = ?";
+        try (PreparedStatement ps = conn.prepareStatement(statusSql)) {
+            ps.setLong(1, broadcastId);
+            ps.setString(2, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return false;
+                }
+                return getNullableLong(rs, "claimed_at") == null && getNullableLong(rs, "deleted_at") == null;
+            }
+        }
+    }
+
+    private boolean insertIgnoreBroadcastItemClaimSync(Connection conn, long broadcastId, long attachmentId, UUID playerUuid, long claimTime) throws SQLException {
+        String sql = db.getDialect() == DatabaseManager.Dialect.SQLITE
+                ? "INSERT OR IGNORE INTO mmail_broadcast_item_claims (broadcast_id, attachment_id, player_uuid, claimed_at) VALUES (?, ?, ?, ?)"
+                : "INSERT IGNORE INTO mmail_broadcast_item_claims (broadcast_id, attachment_id, player_uuid, claimed_at) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, broadcastId);
+            ps.setLong(2, attachmentId);
+            ps.setString(3, playerUuid.toString());
+            ps.setLong(4, claimTime);
+            return ps.executeUpdate() > 0;
+        }
+    }
+
     private void insertIgnoreBroadcastClaimSync(Connection conn, long broadcastId, UUID playerUuid) throws SQLException {
         String sql = db.getDialect() == DatabaseManager.Dialect.SQLITE
                 ? "INSERT OR IGNORE INTO mmail_broadcast_claims (broadcast_id, player_uuid, is_read, claimed_at, deleted_at) VALUES (?, ?, FALSE, NULL, NULL)"
@@ -1127,6 +1389,20 @@ public class MailRepository {
             return Map.of();
         }
         String placeholders = String.join(",", Collections.nCopies(bcIds.size(), "?"));
+        Map<Long, Long> perItemClaimTimes = new HashMap<>();
+        String itemClaimsSql = "SELECT attachment_id, claimed_at FROM mmail_broadcast_item_claims WHERE player_uuid = ? AND broadcast_id IN (" + placeholders + ")";
+        try (PreparedStatement ps = conn.prepareStatement(itemClaimsSql)) {
+            ps.setString(1, viewerUuid.toString());
+            for (int i = 0; i < bcIds.size(); i++) {
+                ps.setLong(2 + i, bcIds.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    perItemClaimTimes.put(rs.getLong("attachment_id"), rs.getLong("claimed_at"));
+                }
+            }
+        }
+
         String sql = "SELECT * FROM mmail_broadcast_attachments WHERE broadcast_id IN (" + placeholders + ") ORDER BY slot_index ASC";
         Map<Long, List<MailAttachment>> map = new HashMap<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -1135,10 +1411,11 @@ public class MailRepository {
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
+                    long attId = rs.getLong("id");
                     long bcId = rs.getLong("broadcast_id");
-                    Long claimedAt = claimTimes.get(bcId);
+                    Long claimedAt = perItemClaimTimes.getOrDefault(attId, claimTimes.get(bcId));
                     MailAttachment att = new MailAttachment(
-                            rs.getLong("id"),
+                            attId,
                             rs.getInt("slot_index"),
                             rs.getBytes("item_bytes"),
                             rs.getInt("data_version"),

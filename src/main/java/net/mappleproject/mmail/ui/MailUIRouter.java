@@ -162,7 +162,7 @@ public class MailUIRouter {
     }
 
     public void openRead(Player player, long mailId, boolean broadcast, MailFilter filter, String search, int page) {
-        openRead(player, mailId, broadcast, 1, filter, search, page);
+        openRead(player, mailId, broadcast, 0, filter, search, page);
     }
 
     public void openRead(Player player, long mailId, boolean broadcast, int threadPage, MailFilter filter, String search, int page) {
@@ -267,7 +267,7 @@ public class MailUIRouter {
             bedrockCompose.show(player, this, draft);
         } else {
             javaCompose.showReplyForm(player, this, draft,
-                    () -> openRead(player, latest.id(), latest.broadcast(), 1, returnFilter, returnSearch, returnPage));
+                    () -> openRead(player, latest.id(), latest.broadcast(), 0, returnFilter, returnSearch, returnPage));
         }
     }
 
@@ -451,11 +451,20 @@ public class MailUIRouter {
     }
 
     public void claimAndRefresh(Player player, long mailId, boolean broadcast, MailFilter filter, String search, int page) {
-        claimAndRefresh(player, mailId, broadcast, 1, filter, search, page);
+        claimAndRefresh(player, mailId, broadcast, 0, filter, search, page);
     }
 
     public void claimAndRefresh(Player player, long mailId, boolean broadcast, int threadPage, MailFilter filter, String search, int page) {
-        mailService.claimAttachments(player, mailId, broadcast).thenAccept(outcome -> runOnMain(player, () -> {
+        mailService.claimAttachments(player, mailId, broadcast).thenAccept(outcome -> handleClaimOutcomeAndRefresh(player, outcome, mailId, broadcast, threadPage, filter, search, page));
+    }
+
+    public void claimItemAndRefresh(Player player, long mailId, long attachmentId, boolean broadcast, int threadPage, MailFilter filter, String search, int page) {
+        mailService.claimAttachment(player, mailId, attachmentId, broadcast).thenAccept(outcome -> handleClaimOutcomeAndRefresh(player, outcome, mailId, broadcast, threadPage, filter, search, page));
+    }
+
+    private void handleClaimOutcomeAndRefresh(Player player, MailService.ClaimOutcome outcome, long mailId, boolean broadcast,
+                                              int threadPage, MailFilter filter, String search, int page) {
+        runOnMain(player, () -> {
             switch (outcome.status()) {
                 case SUCCESS -> messages.send(player, "mail-claimed-success", Map.of("count", String.valueOf(outcome.itemCount())));
                 case ABORTED_INVENTORY_FULL -> messages.send(player, "mail-claim-aborted-full", Map.of("needed", String.valueOf(outcome.missingSlots())));
@@ -464,7 +473,7 @@ public class MailUIRouter {
                 default -> messages.send(player, "db-error");
             }
             openRead(player, mailId, broadcast, threadPage, filter, search, page);
-        }));
+        });
     }
 
     public void claimThreadAll(Player player, List<MailMessage> threadMessages, int threadPage,
@@ -519,7 +528,7 @@ public class MailUIRouter {
     }
 
     public void acknowledgeAndRefresh(Player player, long mailId, MailFilter filter, String search, int page) {
-        acknowledgeAndRefresh(player, mailId, 1, filter, search, page);
+        acknowledgeAndRefresh(player, mailId, 0, filter, search, page);
     }
 
     public void acknowledgeAndRefresh(Player player, long mailId, int threadPage, MailFilter filter, String search, int page) {
@@ -532,25 +541,34 @@ public class MailUIRouter {
     }
 
     public void confirmDelete(Player player, MailMessage msg, MailFilter filter, String search, int page) {
-        confirmDeleteThread(player, msg, filter, search, page);
+        confirmDeleteThread(player, msg, 0, filter, search, page);
     }
 
     public void confirmDeleteThread(Player player, MailMessage msg, MailFilter filter, String search, int page) {
+        confirmDeleteThread(player, msg, 0, filter, search, page);
+    }
+
+    public void confirmDeleteThread(Player player, MailMessage msg, int threadPage, MailFilter filter, String search, int page) {
         String summary = "<color:#ffa502><b>» CONFIRM DELETE MAIL «</b></color><newline>"
                 + "<gray>Are you sure you want to delete <white><b>"
                 + TextSanitizer.escapeMiniMessage(msg.subject()) + "</b></white>?</gray>";
 
         showConfirm(player, "Confirm Delete", summary, List.of(),
-                () -> mailService.deleteThreadByRecipient(player, msg.effectiveThreadId()).thenAccept(ok -> runOnMain(player, () -> {
-                    if (ok) {
-                        messages.send(player, "mail-deleted");
-                        openInbox(player, filter, search, page);
-                    } else {
-                        messages.send(player, msg.hasUnclaimedItems() ? "mail-delete-locked-items" : "mail-delete-locked-ack");
-                        openRead(player, msg.id(), msg.broadcast(), 1, filter, search, page);
-                    }
-                })),
-                () -> openRead(player, msg.id(), msg.broadcast(), 1, filter, search, page)
+                () -> {
+                    java.util.concurrent.CompletableFuture<Boolean> delFuture = msg.broadcast()
+                            ? mailService.deleteByRecipient(player, msg.id(), true)
+                            : mailService.deleteThreadByRecipient(player, msg.effectiveThreadId());
+                    delFuture.thenAccept(ok -> runOnMain(player, () -> {
+                        if (ok) {
+                            messages.send(player, "mail-deleted");
+                            openInbox(player, filter, search, page);
+                        } else {
+                            messages.send(player, msg.hasUnclaimedItems() ? "mail-delete-locked-items" : "mail-delete-locked-ack");
+                            openRead(player, msg.id(), msg.broadcast(), threadPage, filter, search, page);
+                        }
+                    }));
+                },
+                () -> openRead(player, msg.id(), msg.broadcast(), threadPage, filter, search, page)
         );
     }
 

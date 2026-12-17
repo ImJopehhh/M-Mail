@@ -165,4 +165,26 @@ class MailServiceTest {
                 org.mockito.ArgumentMatchers.eq(55L)
         );
     }
+
+    @Test
+    void shouldRejectClaimAttachmentWhenAlreadyClaimedAndReleaseLock() {
+        UUID playerUuid = UUID.randomUUID();
+        org.bukkit.entity.Player player = org.mockito.Mockito.mock(org.bukkit.entity.Player.class);
+        when(player.getUniqueId()).thenReturn(playerUuid);
+
+        var claimedAtt = new net.mappleproject.mmail.model.MailAttachment(
+                10L, 0, new byte[]{1}, 0, "DIAMOND", "Diamond", 1, 1000L, playerUuid);
+        var mail = new net.mappleproject.mmail.model.MailMessage(
+                77L, false, UUID.randomUUID(), "Sender", playerUuid,
+                MailCategory.PLAYER, "Test", "Body", false, false, null, false, false,
+                900L, null, java.util.List.of(claimedAtt), 77L, 1
+        );
+        when(repo.fetchMailById(77L, false, playerUuid)).thenReturn(CompletableFuture.completedFuture(Optional.of(mail)));
+
+        MailService.ClaimOutcome first = service.claimAttachment(player, 77L, 10L, false).join();
+        MailService.ClaimOutcome second = service.claimAttachment(player, 77L, 999L, false).join();
+
+        assertEquals(MailService.ClaimOutcome.Status.ALREADY_CLAIMED_OR_EMPTY, first.status());
+        assertEquals(MailService.ClaimOutcome.Status.ALREADY_CLAIMED_OR_EMPTY, second.status());
+    }
 }
