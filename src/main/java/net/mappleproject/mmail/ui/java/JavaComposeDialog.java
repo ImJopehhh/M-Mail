@@ -2,6 +2,7 @@ package net.mappleproject.mmail.ui.java;
 
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
@@ -12,6 +13,7 @@ import net.mappleproject.mmail.security.ItemSerializer;
 import net.mappleproject.mmail.security.ItemValidator;
 import net.mappleproject.mmail.security.TextSanitizer;
 import net.mappleproject.mmail.ui.MailUIRouter;
+import net.mappleproject.mmail.ui.MailUiHelper;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
@@ -21,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 
 public class JavaComposeDialog {
+
+    private static final int DIALOG_BODY_WIDTH = 420;
+    private static final int MAX_PLAYER_RESULTS = 10;
 
     private final Plugin plugin;
     private final ConfigManager config;
@@ -32,7 +37,127 @@ public class JavaComposeDialog {
         this.messages = messages;
     }
 
-    public void show(Player player, MailUIRouter router, DraftSession draft) {
+    // ---- Step 1A: Search Player & Online Quick-Pick (Max 10) ----
+    public void showPlayerSearch(Player player, MailUIRouter router, DraftSession draft) {
+        int wide = config.getButtonWide();
+        List<MailUIRouter.StaffRecipientCandidate> onlinePlayers = router.getOnlineVisibleRecipients(player, MAX_PLAYER_RESULTS);
+
+        StringBuilder intro = new StringBuilder();
+        intro.append("<color:#ffa502><b>» COMPOSE MAIL • STEP 1: SELECT RECIPIENT «</b></color><newline>");
+        if (onlinePlayers.isEmpty()) {
+            intro.append("<gray>Enter part of a player's username to search (case-insensitive, max 10 results).</gray>");
+        } else {
+            intro.append("<gray>Pick an online player below or search by username (case-insensitive, max 10 results).</gray>");
+        }
+
+        List<ActionButton> actions = new ArrayList<>();
+        for (MailUIRouter.StaffRecipientCandidate candidate : onlinePlayers) {
+            actions.add(buildCandidateButton(player, router, draft, candidate));
+        }
+
+        actions.add(JavaDialogFactory.button(
+                "<yellow><b>🔍 Search Player</b></yellow>",
+                "<gray>Search both online and registered offline players</gray>",
+                wide, plugin, player, (p, view) -> {
+                    String q = view.getText("query");
+                    draft.setPlayerSearchQuery(q != null ? q.trim() : "");
+                    router.searchPlayerRecipients(p, draft.getPlayerSearchQuery(),
+                            results -> showPlayerResults(p, router, draft, results));
+                }
+        ));
+
+        List<DialogInput> inputs = List.of(
+                DialogInput.text("query", wide, JavaDialogFactory.MM.deserialize("<gray>Player Username</gray>"),
+                        true, draft.getPlayerSearchQuery(), 16, null)
+        );
+
+        ActionButton cancel = JavaDialogFactory.button(
+                "<red><b>✕ Cancel</b></red>", null, wide, plugin, player,
+                (p, view) -> router.openInbox(p)
+        );
+
+        DialogBase base = JavaDialogFactory.base(
+                JavaDialogFactory.title("MMAIL", "Step 1 • Select Recipient"),
+                "Compose Step 1",
+                false,
+                DialogBase.DialogAfterAction.NONE,
+                List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro.toString()), DIALOG_BODY_WIDTH)),
+                inputs
+        );
+        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, cancel, 1));
+    }
+
+    // ---- Step 1B: Search Results (Max 10, Online First) ----
+    public void showPlayerResults(Player player, MailUIRouter router, DraftSession draft,
+                                  List<MailUIRouter.StaffRecipientCandidate> candidates) {
+        int wide = config.getButtonWide();
+        String queryText = draft.getPlayerSearchQuery().isBlank()
+                ? "all players"
+                : "\"" + TextSanitizer.escapeMiniMessage(draft.getPlayerSearchQuery()) + "\"";
+
+        StringBuilder intro = new StringBuilder();
+        intro.append("<color:#ffa502><b>» COMPOSE MAIL • STEP 1: PICK RECIPIENT «</b></color><newline>");
+        if (candidates.isEmpty()) {
+            intro.append("<red>No matching players found for ").append(queryText).append(".</red>");
+        } else {
+            intro.append("<gray>Showing ").append(candidates.size()).append(" matching player(s) for </gray><white>")
+                    .append(queryText).append("</white><gray>. Hover to view full username & status.</gray>");
+        }
+
+        List<ActionButton> actions = new ArrayList<>();
+        for (MailUIRouter.StaffRecipientCandidate candidate : candidates) {
+            actions.add(buildCandidateButton(player, router, draft, candidate));
+        }
+
+        actions.add(JavaDialogFactory.button(
+                "<yellow><b>🔍 Search Again</b></yellow>", null, wide, plugin, player,
+                (p, view) -> showPlayerSearch(p, router, draft)
+        ));
+
+        ActionButton back = JavaDialogFactory.button(
+                "<gray><b>« Back to Inbox</b></gray>", null, wide, plugin, player,
+                (p, view) -> router.openInbox(p)
+        );
+
+        DialogBase base = JavaDialogFactory.base(
+                JavaDialogFactory.title("MMAIL", "Step 1 • Pick Recipient"),
+                "Compose Pick Recipient",
+                false,
+                DialogBase.DialogAfterAction.NONE,
+                List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro.toString()), DIALOG_BODY_WIDTH)),
+                List.of()
+        );
+        JavaDialogFactory.show(player, base, DialogType.multiAction(actions, back, 1));
+    }
+
+    private ActionButton buildCandidateButton(Player player, MailUIRouter router, DraftSession draft,
+                                              MailUIRouter.StaffRecipientCandidate candidate) {
+        int wide = config.getButtonWide();
+        String safeName = TextSanitizer.escapeMiniMessage(candidate.username());
+        String statusBadge = candidate.online() ? "<green>●</green>" : "<gray>○</gray>";
+        String statusWord = candidate.online() ? "<green>Online</green>" : "<gray>Offline</gray>";
+        String label = statusBadge + " <white>" + safeName + "</white> <dark_gray>("
+                + (candidate.online() ? "<green>Online</green>" : "<gray>Offline</gray>") + "<dark_gray>)</dark_gray>";
+
+        StringBuilder tip = new StringBuilder();
+        tip.append("<color:#ffa502>»</color> <gray>Username:</gray> <white><b>").append(safeName).append("</b></white><newline>");
+        tip.append("<color:#ffa502>»</color> <gray>Status:</gray> ").append(statusWord);
+        if (!candidate.online() && candidate.lastSeenAt() > 0L) {
+            tip.append("<newline><color:#ffa502>»</color> <gray>Last Seen:</gray> <white>")
+                    .append(MailUiHelper.formatTime(candidate.lastSeenAt())).append("</white>");
+        }
+
+        return JavaDialogFactory.button(
+                label, tip.toString(), wide, plugin, player, (p, view) -> {
+                    draft.setRecipient(candidate.username());
+                    draft.setTargetOnline(candidate.online());
+                    showComposeForm(p, router, draft);
+                }
+        );
+    }
+
+    // ---- Step 2: Subject, Message Body, & Attachments ----
+    public void showComposeForm(Player player, MailUIRouter router, DraftSession draft) {
         int wide = config.getButtonWide();
         int maxSlots = config.resolveMaxSlots(player);
         boolean canAttach = player.hasPermission("mmail.send.item") && config.getItemRules().enabled();
@@ -43,8 +168,13 @@ public class JavaComposeDialog {
                 ? "<white>" + TextSanitizer.escapeMiniMessage(ItemSerializer.extractPlainDisplayName(handItem)) + " x" + handItem.getAmount() + "</white>"
                 : "<dark_gray>Empty</dark_gray>";
 
+        String safeTarget = TextSanitizer.escapeMiniMessage(draft.getRecipient() != null ? draft.getRecipient() : "-");
+        String statusTag = draft.isTargetOnline() ? "<green>Online</green>" : "<gray>Offline</gray>";
+
         StringBuilder intro = new StringBuilder();
         intro.append("<color:#ffa502><b>» COMPOSE NEW MAIL «</b></color><newline>");
+        intro.append("<color:#ffa502>»</color> <gray>Recipient:</gray> <white><b>").append(safeTarget)
+                .append("</b></white> <dark_gray>(</dark_gray>").append(statusTag).append("<dark_gray>)</dark_gray><newline>");
         intro.append("<color:#ffa502>»</color> <gray>Attachment Limit:</gray> <white>").append(canAttach ? maxSlots + " Slot(s)" : "Disabled").append("</white><newline>");
         intro.append("<color:#ffa502>»</color> <gray>Main Hand Item:</gray> ").append(handStatus);
         if (!draft.getItems().isEmpty()) {
@@ -52,9 +182,6 @@ public class JavaComposeDialog {
         }
 
         List<DialogInput> inputs = new ArrayList<>();
-        inputs.add(DialogInput.text("recipient", wide,
-                JavaDialogFactory.MM.deserialize("<gray>Recipient Name</gray>"),
-                true, draft.getRecipient() != null ? draft.getRecipient() : "", 16, null));
         inputs.add(DialogInput.text("subject", wide,
                 JavaDialogFactory.MM.deserialize("<gray>Mail Subject</gray>"),
                 true, draft.getSubject() != null ? draft.getSubject() : "", config.getMaxSubjectLength(), null));
@@ -71,9 +198,8 @@ public class JavaComposeDialog {
         List<ActionButton> actions = new ArrayList<>();
         actions.add(JavaDialogFactory.button(
                 "<gradient:#2ed573:#1e90ff><b>✔ Review & Send Mail</b></gradient>",
-                "<gray>Validate recipient, message, and attachments before sending</gray>",
+                "<gray>Validate message and attachments before sending</gray>",
                 wide, plugin, player, (p, view) -> {
-                    draft.setRecipient(view.getText("recipient"));
                     draft.setSubject(view.getText("subject"));
                     draft.setBody(view.getText("body"));
 
@@ -82,7 +208,7 @@ public class JavaComposeDialog {
                         ItemStack currentHand = p.getInventory().getItemInMainHand();
                         if (currentHand.getType().isAir()) {
                             messages.send(p, "item-rejected", Map.of("reason", "Your main hand is currently empty."));
-                            show(p, router, draft);
+                            showComposeForm(p, router, draft);
                             return;
                         }
                         ItemValidator.Result check = ItemValidator.validateItem(
@@ -93,7 +219,7 @@ public class JavaComposeDialog {
                         );
                         if (!check.valid()) {
                             messages.send(p, "item-rejected", Map.of("reason", check.reason()));
-                            show(p, router, draft);
+                            showComposeForm(p, router, draft);
                             return;
                         }
                         draft.getItems().add(currentHand.clone());
@@ -103,7 +229,7 @@ public class JavaComposeDialog {
                             || draft.getSubject() == null || draft.getSubject().isBlank()
                             || draft.getBody() == null || draft.getBody().isBlank()) {
                         messages.send(p, "invalid-input", Map.of("reason", "Recipient, subject, and message body are required."));
-                        show(p, router, draft);
+                        showComposeForm(p, router, draft);
                         return;
                     }
 
@@ -116,15 +242,24 @@ public class JavaComposeDialog {
                     "<gold><b>Select Multi-Items (Inventory)</b></gold>",
                     "<gray>Open inventory picker to attach up to " + maxSlots + " item(s)</gray>",
                     wide, plugin, player, (p, view) -> {
-                        draft.setRecipient(view.getText("recipient"));
                         draft.setSubject(view.getText("subject"));
                         draft.setBody(view.getText("body"));
                         router.openMultiItemPicker(p, draft, maxSlots,
-                                saved -> show(p, router, saved),
-                                cancelled -> show(p, router, cancelled));
+                                saved -> showComposeForm(p, router, saved),
+                                cancelled -> showComposeForm(p, router, cancelled));
                     }
             ));
         }
+
+        actions.add(JavaDialogFactory.button(
+                "<yellow><b>🔍 Change Recipient</b></yellow>",
+                "<gray>Pick or search for a different recipient player</gray>",
+                wide, plugin, player, (p, view) -> {
+                    draft.setSubject(view.getText("subject"));
+                    draft.setBody(view.getText("body"));
+                    showPlayerSearch(p, router, draft);
+                }
+        ));
 
         ActionButton cancel = JavaDialogFactory.button(
                 "<red><b>✕ Cancel</b></red>", null, wide, plugin, player,
@@ -136,7 +271,7 @@ public class JavaComposeDialog {
                 "Compose MMail",
                 false,
                 DialogBase.DialogAfterAction.NONE,
-                List.of(JavaDialogFactory.body(intro.toString(), config)),
+                List.of(DialogBody.plainMessage(JavaDialogFactory.MM.deserialize(intro.toString()), DIALOG_BODY_WIDTH)),
                 inputs
         );
         JavaDialogFactory.show(player, base, DialogType.multiAction(actions, cancel, 1));

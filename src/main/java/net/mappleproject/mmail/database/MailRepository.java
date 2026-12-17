@@ -730,8 +730,8 @@ public class MailRepository {
 
             combined.sort(Comparator
                     .comparing((MailMessage m) -> !(m.requiresAck() && !m.isAcknowledged()))
-                    .thenComparing(m -> m.read())
-                    .thenComparing(Comparator.comparingLong(MailMessage::createdAt).reversed()));
+                    .thenComparing(Comparator.comparingLong(MailMessage::createdAt).reversed())
+                    .thenComparing(Comparator.comparingLong(MailMessage::id).reversed()));
 
             if (offset >= combined.size()) {
                 return List.of();

@@ -85,7 +85,7 @@ public class JavaAdminDialog {
 
     public void showBroadcastForm(Player player, MailUIRouter router, DraftSession draft) {
         int wide = config.getButtonWide();
-        int maxSlots = config.resolveMaxSlots(player);
+        int maxSlots = 27;
 
         StringBuilder intro = new StringBuilder();
         intro.append("<color:#ffa502><b>» MASS COMPENSATION BROADCAST «</b></color><newline>");
@@ -156,12 +156,12 @@ public class JavaAdminDialog {
                         }
                 ),
                 JavaDialogFactory.button(
-                        "<gold><b>Select Multi-Item Rewards</b></gold>",
+                        "<gold><b>Select Multi-Item Rewards (27 Slots)</b></gold>",
                         "<gray>Select up to " + maxSlots + " item(s) to distribute</gray>",
                         wide, plugin, player, (p, view) -> {
                             draft.setSubject(view.getText("subject"));
                             draft.setBody(view.getText("body"));
-                            router.openMultiItemPicker(p, draft, maxSlots,
+                            router.openBroadcastPicker(p, draft,
                                     saved -> showBroadcastForm(p, router, saved),
                                     cancelled -> showBroadcastForm(p, router, cancelled));
                         }

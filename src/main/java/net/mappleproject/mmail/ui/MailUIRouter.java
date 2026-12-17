@@ -184,13 +184,38 @@ public class MailUIRouter {
     public void openCompose(Player player, String prefilledRecipient) {
         DraftSession draft = new DraftSession(DraftSession.Mode.PLAYER_COMPOSE);
         if (prefilledRecipient != null && !prefilledRecipient.isBlank()) {
-            draft.setRecipient(prefilledRecipient);
+            String trimmed = prefilledRecipient.trim();
+            draft.setRecipient(trimmed);
+            draft.setTargetOnline(Bukkit.getPlayerExact(trimmed) != null);
+            if (isBedrock(player)) {
+                bedrockCompose.show(player, this, draft);
+            } else {
+                javaCompose.showComposeForm(player, this, draft);
+            }
+            return;
         }
         if (isBedrock(player)) {
             bedrockCompose.show(player, this, draft);
         } else {
-            javaCompose.show(player, this, draft);
+            javaCompose.showPlayerSearch(player, this, draft);
         }
+    }
+
+    public List<StaffRecipientCandidate> getOnlineVisibleRecipients(Player viewer, int maxResults) {
+        List<StaffRecipientCandidate> list = new ArrayList<>();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (!online.getUniqueId().equals(viewer.getUniqueId()) && viewer.canSee(online)) {
+                list.add(new StaffRecipientCandidate(
+                        online.getUniqueId(), online.getName(), true, System.currentTimeMillis()
+                ));
+            }
+        }
+        list.sort((a, b) -> a.username().compareToIgnoreCase(b.username()));
+        return list.size() > maxResults ? List.copyOf(list.subList(0, maxResults)) : List.copyOf(list);
+    }
+
+    public void searchPlayerRecipients(Player viewer, String rawQuery, Consumer<List<StaffRecipientCandidate>> callback) {
+        searchRecipients(viewer, rawQuery, 10, true, true, callback);
     }
 
     public void openStaffPanel(Player player) {
@@ -211,10 +236,22 @@ public class MailUIRouter {
     }
 
     public void searchStaffRecipients(Player staff, String rawQuery, Consumer<List<StaffRecipientCandidate>> callback) {
+        searchRecipients(staff, rawQuery, 15, false, false, callback);
+    }
+
+    private void searchRecipients(Player viewer, String rawQuery, int maxResults,
+                                  boolean excludeSelf, boolean respectVanish,
+                                  Consumer<List<StaffRecipientCandidate>> callback) {
         String query = rawQuery == null ? "" : rawQuery.trim();
         String lowerQuery = query.toLowerCase(Locale.ROOT);
         Map<UUID, StaffRecipientCandidate> onlineMap = new LinkedHashMap<>();
         for (Player online : Bukkit.getOnlinePlayers()) {
+            if (excludeSelf && online.getUniqueId().equals(viewer.getUniqueId())) {
+                continue;
+            }
+            if (respectVanish && !viewer.canSee(online)) {
+                continue;
+            }
             if (lowerQuery.isEmpty() || online.getName().toLowerCase(Locale.ROOT).contains(lowerQuery)) {
                 onlineMap.put(online.getUniqueId(), new StaffRecipientCandidate(
                         online.getUniqueId(), online.getName(), true, System.currentTimeMillis()
@@ -222,7 +259,7 @@ public class MailUIRouter {
             }
         }
 
-        repo.searchRegisteredUsers(query, 30).thenAccept(dbUsers -> {
+        repo.searchRegisteredUsers(query, Math.max(30, maxResults * 2)).thenAccept(dbUsers -> {
             List<StaffRecipientCandidate> combined = new ArrayList<>();
             Set<String> seenNames = new HashSet<>();
             List<StaffRecipientCandidate> onlineList = new ArrayList<>(onlineMap.values());
@@ -232,7 +269,7 @@ public class MailUIRouter {
                 return scoreA != scoreB ? Integer.compare(scoreA, scoreB) : a.username().compareToIgnoreCase(b.username());
             });
             for (StaffRecipientCandidate onlineCandidate : onlineList) {
-                if (combined.size() >= 15) {
+                if (combined.size() >= maxResults) {
                     break;
                 }
                 if (seenNames.add(onlineCandidate.username().toLowerCase(Locale.ROOT))) {
@@ -241,19 +278,22 @@ public class MailUIRouter {
             }
 
             for (MailUser u : dbUsers) {
-                if (combined.size() >= 15) {
+                if (combined.size() >= maxResults) {
                     break;
+                }
+                if (excludeSelf && (u.uuid().equals(viewer.getUniqueId()) || u.username().equalsIgnoreCase(viewer.getName()))) {
+                    continue;
                 }
                 String lowerName = u.username().toLowerCase(Locale.ROOT);
                 if (!onlineMap.containsKey(u.uuid()) && seenNames.add(lowerName)) {
                     combined.add(new StaffRecipientCandidate(u.uuid(), u.username(), false, u.lastSeenAt()));
                 }
             }
-            if (combined.size() > 15) {
-                combined = combined.subList(0, 15);
+            if (combined.size() > maxResults) {
+                combined = combined.subList(0, maxResults);
             }
             List<StaffRecipientCandidate> finalResults = List.copyOf(combined);
-            runOnMain(staff, () -> callback.accept(finalResults));
+            runOnMain(viewer, () -> callback.accept(finalResults));
         });
     }
 
@@ -279,6 +319,16 @@ public class MailUIRouter {
         boolean bypassByteLimit = player.hasPermission("mmail.send.item.bypass.limit") || player.hasPermission("mmail.admin");
         boolean bypassBlacklist = player.hasPermission("mmail.send.item.bypass.blacklist") || player.hasPermission("mmail.admin") || player.hasPermission("mmail.staff");
         pickerGui.open(player, draft, 27, bypassByteLimit, bypassBlacklist, onComplete, onCancel);
+    }
+
+    public void openBroadcastPicker(Player player, DraftSession draft,
+                                    Consumer<DraftSession> onComplete, Consumer<DraftSession> onCancel) {
+        if (!isBedrock(player)) {
+            player.closeDialog();
+        }
+        boolean bypassLim = player.hasPermission("mmail.send.item.bypass.limit") || player.hasPermission("mmail.admin");
+        boolean bypassBl = player.hasPermission("mmail.send.item.bypass.blacklist") || player.hasPermission("mmail.admin");
+        pickerGui.open(player, draft, 27, bypassLim, bypassBl, onComplete, onCancel);
     }
 
     public void openAdminPortal(Player player) {
@@ -384,7 +434,7 @@ public class MailUIRouter {
                     if (isBedrock(player)) {
                         bedrockCompose.show(player, this, draft);
                     } else {
-                        javaCompose.show(player, this, draft);
+                        javaCompose.showComposeForm(player, this, draft);
                     }
                 });
     }

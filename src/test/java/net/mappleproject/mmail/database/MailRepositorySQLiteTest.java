@@ -142,4 +142,25 @@ class MailRepositorySQLiteTest {
         assertEquals(2, staffHistory.size());
         assertTrue(staffHistory.stream().allMatch(m -> m.category().isStaffCategory()));
     }
+
+    @Test
+    void shouldOrderInboxChronologicallyWithPendingAckPinnedOnTop() throws Exception {
+        UUID sender = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        repo.upsertUser(sender, "Sender", false, 1000L).join();
+        repo.upsertUser(recipient, "Recip", false, 1000L).join();
+
+        repo.createMail(sender, "Sender", recipient, MailCategory.PUNISHMENT, "Urgent Ack", "Confirm this", true, null, List.of()).join();
+        Thread.sleep(5);
+        repo.createMail(sender, "Sender", recipient, MailCategory.PLAYER, "Older Unread", "First text", false, null, List.of()).join();
+        Thread.sleep(5);
+        long newerReadId = repo.createMail(sender, "Sender", recipient, MailCategory.PLAYER, "Newer Read", "Latest text", false, null, List.of()).join();
+        repo.markRead(newerReadId, false, recipient).join();
+
+        List<MailMessage> inbox = repo.fetchInboxPage(recipient, MailFilter.ALL, "", 0, 10).join();
+        assertEquals(3, inbox.size());
+        assertEquals("Urgent Ack", inbox.get(0).subject());
+        assertEquals("Newer Read", inbox.get(1).subject());
+        assertEquals("Older Unread", inbox.get(2).subject());
+    }
 }
