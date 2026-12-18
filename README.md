@@ -84,4 +84,4 @@ Requirements: **Java 21** and **Maven 3.9+**.
 ```bash
 mvn clean package
 ```
-Output shaded JAR: `target/MMail-1.1.0.jar`.
+Output shaded JAR: `target/MMail-1.2.0.jar`.
